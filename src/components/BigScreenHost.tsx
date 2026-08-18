@@ -125,26 +125,9 @@ export const BigScreenHost: React.FC = () => {
 
   return (
     <div className="h-screen w-screen bg-black text-white flex flex-col justify-between items-center px-[3.5vw] py-[3vh] relative overflow-hidden select-none">
-      {/* Top Right Action Group: Scores, Skip & Home Button */}
+      {/* Top Right Action Group: Skip & Home Button */}
       {!isReturningHome && (
         <div className="absolute top-[2.5vh] right-[2.5vw] z-30 flex items-center gap-[1vw]">
-          {/* Leaderboard / Scores Trigger */}
-          <button
-            type="button"
-            onClick={() => setShowLeaderboard(true)}
-            id="view-scores-button"
-            title="View Scoreboard"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900/90 hover:bg-neutral-800 border border-orange-500/40 text-orange-400 font-extrabold text-[clamp(13px,1.6vmin,16px)] transition-all cursor-pointer shadow-[0_0_15px_rgba(249,115,22,0.15)] active:scale-95"
-          >
-            <Trophy className="w-[2vmin] h-[2vmin] min-w-[15px] min-h-[15px] text-orange-500" />
-            <span>Scores</span>
-            {roomState?.leaderboard && roomState.leaderboard.length > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-orange-500/20 text-orange-300 text-xs">
-                {roomState.leaderboard.filter((p) => (p.score || 0) > 0).length}
-              </span>
-            )}
-          </button>
-
           {/* Skip button is only after the countdown (ACTIVE_ROUND or ROUND_OVER) */}
           {!isLobby && (roomState?.state === 'ACTIVE_ROUND' || roomState?.state === 'ROUND_OVER') && (
             <button
@@ -359,9 +342,9 @@ export const BigScreenHost: React.FC = () => {
             <div className="w-1/3" />
           </div>
 
-          {/* Center Mode Selection */}
-          <div className="my-auto flex flex-col items-center justify-center text-center space-y-6 w-full">
-            <div className="space-y-4 flex flex-col items-center">
+          {/* Center Mode Selection & Scoreboard */}
+          <div className="my-auto flex flex-col items-center justify-center text-center space-y-6 w-full max-w-4xl">
+            <div className="space-y-4 flex flex-col items-center w-full">
               <span className="text-neutral-400 font-extrabold text-[clamp(16px,2vmin,22px)] uppercase tracking-widest">
                 GAME MODE:
               </span>
@@ -385,6 +368,43 @@ export const BigScreenHost: React.FC = () => {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Standings & Scores Button in Mode Menu */}
+            <div className="w-full flex flex-col items-center pt-2">
+              <button
+                type="button"
+                onClick={() => setShowLeaderboard(true)}
+                id="mode-menu-view-scores"
+                className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-neutral-900/90 hover:bg-neutral-800 border border-orange-500/50 text-orange-400 font-black text-[clamp(14px,1.8vmin,18px)] transition-all cursor-pointer shadow-[0_0_20px_rgba(249,115,22,0.2)] hover:border-orange-400 active:scale-95"
+              >
+                <Trophy className="w-5 h-5 text-orange-500" />
+                <span>VIEW SCOREBOARD & RANKINGS</span>
+                {roomState?.leaderboard && roomState.leaderboard.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 text-xs font-bold border border-orange-500/40">
+                    {roomState.leaderboard.filter((p) => (p.score || 0) > 0).length} active
+                  </span>
+                )}
+              </button>
+
+              {/* Quick Preview of Top 3 Scored Players if any scores exist */}
+              {roomState?.leaderboard && roomState.leaderboard.some((p) => (p.score || 0) > 0) && (
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+                  {roomState.leaderboard
+                    .filter((p) => (p.score || 0) > 0)
+                    .slice(0, 3)
+                    .map((p, idx) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-neutral-950/80 border border-neutral-800 text-[13px] font-bold text-neutral-300"
+                      >
+                        <span>{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+                        <span className="text-white font-semibold">{p.deviceName}:</span>
+                        <span className="text-orange-400 font-black">{p.score} {p.score === 1 ? 'pt' : 'pts'}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
 

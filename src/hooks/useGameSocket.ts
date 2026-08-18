@@ -82,6 +82,9 @@ export function useGameSocket({
   } | null>(null);
 
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const isResolvingWinnerRef = useRef<boolean>(false);
+  const lastResolvedQuestionIdRef = useRef<string | null>(null);
+  const roomScoresRef = useRef<Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }>>({});
 
   // Player Lifecycle & Active Heartbeat
   useEffect(() => {
@@ -136,6 +139,10 @@ export function useGameSocket({
         const data = docSnap.data() as any;
         setRoomState(data as RoomData);
 
+        if (data.scores) {
+          roomScoresRef.current = data.scores;
+        }
+
         // When host presses Home (resetGame), currentSessionId changes
         if (!isHost) {
           const storedSession = typeof window !== 'undefined' ? sessionStorage.getItem('room_session_id') : null;
@@ -180,6 +187,8 @@ export function useGameSocket({
           roundDurationSeconds: 25,
           activePlayerCount: 0,
           players: [],
+          scores: {},
+          leaderboard: [],
           lastResult: null,
           category: 'ALL',
           difficulty: 'easy',
@@ -197,7 +206,7 @@ export function useGameSocket({
     };
   }, [roomId, isHost]);
 
-  // Players Snapshot Listener with Stale Cleanup
+  // Players Snapshot Listener with Stale Cleanup & Persistent Score Sync
   useEffect(() => {
     const playersCol = collection(db, 'rooms', roomId, 'players');
     const unsubPlayers = onSnapshot(playersCol, (snapshot) => {
@@ -208,14 +217,16 @@ export function useGameSocket({
       snapshot.forEach((pDoc) => {
         const pData = pDoc.data();
         const lastActive = pData.lastActive || pData.joinedAt || 0;
-        const isFresh = (now - lastActive) < 10000; // Active within last 10s
+        const isFresh = (now - lastActive) < 12000; // Active within last 12s
 
         if (isFresh && pData.id && pData.deviceName) {
+          const persistedScore = roomScoresRef.current[pData.id]?.score || 0;
+          const persistedWins = roomScoresRef.current[pData.id]?.wins || 0;
           activePlayers.push({
             id: pData.id,
             deviceName: pData.deviceName,
-            score: pData.score || 0,
-            wins: pData.wins || 0,
+            score: persistedScore,
+            wins: persistedWins,
             joinedAt: pData.joinedAt || 0,
           });
         } else if (isHost && !isFresh) {
@@ -263,7 +274,7 @@ export function useGameSocket({
     const unsubResult = onSnapshot(resultRef, (docSnap) => {
       if (docSnap.exists()) {
         const res = docSnap.data();
-        setLastAnswerStatus({ isCorrect: res.isCorrect });
+        setLastAnswerStatus({ isCorrect: res.isCorrect, answerText: res.answerText });
       }
     });
 
@@ -272,93 +283,140 @@ export function useGameSocket({
     };
   }, [roomId, isHost, myPlayerId]);
 
-  // Submissions Listener for Host
+  // Submissions Listener for Host (Strict Atomic Single Winner Resolution)
   useEffect(() => {
     if (!isHost) return;
 
     const subsCol = collection(db, 'rooms', roomId, 'submissions');
     const unsubSubs = onSnapshot(subsCol, async (snapshot) => {
       if (snapshot.empty) return;
+      if (isResolvingWinnerRef.current) return; // Mutex lock prevents multiple winners
 
-      const roomSnap = await getDoc(doc(db, 'rooms', roomId));
+      const roomRef = doc(db, 'rooms', roomId);
+      const roomSnap = await getDoc(roomRef);
       if (!roomSnap.exists()) return;
-      const currentRoom = roomSnap.data() as any;
+      const currentRoom = roomSnap.data() as RoomData;
 
       if (currentRoom.state !== 'ACTIVE_ROUND' || !currentRoom.currentQuestion) return;
+      if (lastResolvedQuestionIdRef.current === currentRoom.currentQuestion.id) return;
 
-      for (const subDoc of snapshot.docs) {
+      // Sort submissions chronologically: earliest submission wins
+      const sortedDocs = [...snapshot.docs].sort((a, b) => {
+        const tA = a.data().submittedAt || 0;
+        const tB = b.data().submittedAt || 0;
+        return tA - tB;
+      });
+
+      let winningSub: any = null;
+      for (const subDoc of sortedDocs) {
         const sub = subDoc.data();
         const isCorrect = checkAnswer(sub.answerText, currentRoom.currentQuestion.acceptedAnswers || []);
 
         if (isCorrect) {
-          const timeTakenMs = Math.max(150, Date.now() - (currentRoom.questionStartTime || Date.now()));
+          winningSub = sub;
+          break; // First correct answer wins immediately!
+        }
+      }
 
-          // Fetch & increment cumulative player score
-          let currentScore = 1;
-          let currentWins = 1;
-          try {
-            const pDocRef = doc(db, 'rooms', roomId, 'players', sub.playerId);
-            const pDocSnap = await getDoc(pDocRef);
-            if (pDocSnap.exists()) {
-              const pData = pDocSnap.data();
-              currentScore = (pData.score || 0) + 1;
-              currentWins = (pData.wins || 0) + 1;
-            }
-            await setDoc(pDocRef, {
-              score: currentScore,
-              wins: currentWins,
-              lastWinAt: Date.now(),
-            }, { merge: true });
-          } catch (e) {
-            console.error('Error recording winner score:', e);
-          }
+      if (winningSub) {
+        // Lock immediately to block any concurrent snapshot ticks
+        isResolvingWinnerRef.current = true;
+        lastResolvedQuestionIdRef.current = currentRoom.currentQuestion.id;
 
-          const winner = {
-            id: sub.playerId,
-            deviceName: sub.deviceName,
-            timeTakenMs,
+        const timeTakenMs = Math.max(150, Date.now() - (currentRoom.questionStartTime || Date.now()));
+
+        // Update persistent scores map
+        const updatedScores: Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }> = {
+          ...(currentRoom.scores || {}),
+        };
+        const prevPlayerScore = updatedScores[winningSub.playerId]?.score || 0;
+        const prevPlayerWins = updatedScores[winningSub.playerId]?.wins || 0;
+        const newScore = prevPlayerScore + 1;
+        const newWins = prevPlayerWins + 1;
+
+        updatedScores[winningSub.playerId] = {
+          deviceName: winningSub.deviceName,
+          score: newScore,
+          wins: newWins,
+          lastWinAt: Date.now(),
+        };
+        roomScoresRef.current = updatedScores;
+
+        // Build updated sorted leaderboard
+        const updatedLeaderboard: PlayerInfo[] = (currentRoom.players || []).map((p) => {
+          const pScore = updatedScores[p.id]?.score ?? p.score ?? 0;
+          const pWins = updatedScores[p.id]?.wins ?? p.wins ?? 0;
+          return {
+            ...p,
+            score: pScore,
+            wins: pWins,
+          };
+        }).sort((a, b) => (b.score || 0) - (a.score || 0))
+          .map((p, idx) => ({ ...p, rank: idx + 1 }));
+
+        const winner = {
+          id: winningSub.playerId,
+          deviceName: winningSub.deviceName,
+          timeTakenMs,
+          answerText: winningSub.answerText,
+          score: newScore,
+          wins: newWins,
+        };
+        const winnerNotice = {
+          winner,
+          question: currentRoom.currentQuestion,
+        };
+        const lastResult = {
+          question: currentRoom.currentQuestion,
+          winner,
+          submissionsCount: snapshot.docs.length,
+          timeElapsedMs: timeTakenMs,
+        };
+
+        // Mark round over atomically with single winner & updated leaderboard
+        await setDoc(roomRef, {
+          state: 'ROUND_OVER',
+          winnerNotice,
+          lastResult,
+          scores: updatedScores,
+          players: updatedLeaderboard,
+          leaderboard: updatedLeaderboard,
+          countdown: null,
+        }, { merge: true });
+
+        sounds.playVictoryFanfare();
+
+        // Broadcast individual answer results to players
+        for (const subDoc of snapshot.docs) {
+          const sub = subDoc.data();
+          const isWinningPlayer = sub.playerId === winningSub.playerId;
+          setDoc(doc(db, 'rooms', roomId, 'answer_results', sub.playerId), {
+            isCorrect: isWinningPlayer,
             answerText: sub.answerText,
-            score: currentScore,
-            wins: currentWins,
-          };
-          const winnerNotice = {
-            winner,
-            question: currentRoom.currentQuestion,
-          };
-          const lastResult = {
-            question: currentRoom.currentQuestion,
-            winner,
-            submissionsCount: snapshot.docs.length,
-            timeElapsedMs: timeTakenMs,
-          };
+            isWinner: isWinningPlayer,
+            timestamp: Date.now(),
+          }).catch(() => {});
+        }
 
-          // Mark round over with winner
-          await setDoc(doc(db, 'rooms', roomId), {
-            state: 'ROUND_OVER',
-            winnerNotice,
-            lastResult,
-            countdown: null,
-          }, { merge: true });
-
-          sounds.playVictoryFanfare();
-
-          // Delete all submissions
-          try {
-            const batch = writeBatch(db);
-            snapshot.docs.forEach((d) => batch.delete(d.ref));
-            await batch.commit();
-          } catch (e) {
-            console.error('Error clearing submissions:', e);
-          }
-          break;
-        } else {
-          // Notify player of wrong answer
+        // Clean up submissions collection in background
+        try {
+          const batch = writeBatch(db);
+          snapshot.docs.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        } catch (e) {
+          console.error('Error clearing submissions:', e);
+        }
+      } else {
+        // No winning answer yet in this batch - notify incorrect players and clear their submissions
+        for (const subDoc of snapshot.docs) {
+          const sub = subDoc.data();
           await setDoc(doc(db, 'rooms', roomId, 'answer_results', sub.playerId), {
             isCorrect: false,
+            answerText: sub.answerText,
+            isWinner: false,
             timestamp: Date.now(),
           }).catch(console.error);
 
-          // Clear wrong submission
           await deleteDoc(subDoc.ref).catch(console.error);
         }
       }
@@ -382,10 +440,24 @@ export function useGameSocket({
   // Host Action: Ready / Start Countdown
   const sendHostReady = useCallback(async () => {
     sounds.playReadyChime();
+    isResolvingWinnerRef.current = false;
+    lastResolvedQuestionIdRef.current = null;
     const roomRef = doc(db, 'rooms', roomId);
 
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
+    }
+
+    // Clear old submissions and answer results before starting
+    try {
+      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+      const batch = writeBatch(db);
+      subsSnap.forEach((d) => batch.delete(d.ref));
+      ansSnap.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    } catch (e) {
+      console.error('Error clearing old round artifacts:', e);
     }
 
     const roomSnap = await getDoc(roomRef);
@@ -419,6 +491,7 @@ export function useGameSocket({
         await setDoc(roomRef, { countdown: count }, { merge: true });
       } else {
         if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+        isResolvingWinnerRef.current = false;
         await setDoc(roomRef, {
           state: 'ACTIVE_ROUND',
           questionStartTime: Date.now(),
@@ -438,6 +511,8 @@ export function useGameSocket({
         clearInterval(countdownIntervalRef.current);
       }
 
+      isResolvingWinnerRef.current = false;
+      lastResolvedQuestionIdRef.current = null;
       setWinnerNotice(null);
       setLastAnswerStatus(null);
 
@@ -448,6 +523,18 @@ export function useGameSocket({
         lastResult: null,
         countdown: null,
       }, { merge: true });
+
+      // Clear submissions and answer_results
+      try {
+        const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+        const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+        const batch = writeBatch(db);
+        subsSnap.forEach((d) => batch.delete(d.ref));
+        answerResultsSnap.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      } catch (e) {
+        console.error('Error clearing old round artifacts:', e);
+      }
 
       const roomSnap = await getDoc(roomRef);
       const roomData = roomSnap.data() as any;
@@ -460,16 +547,6 @@ export function useGameSocket({
         difficulty || roomData?.difficulty || 'easy',
         lastQId
       );
-
-      // Clear answer_results
-      try {
-        const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-        const batch = writeBatch(db);
-        answerResultsSnap.forEach((d) => batch.delete(d.ref));
-        await batch.commit();
-      } catch (e) {
-        console.error('Error clearing answer results:', e);
-      }
 
       await setDoc(roomRef, {
         state: 'COUNTDOWN',
@@ -494,6 +571,7 @@ export function useGameSocket({
           await setDoc(roomRef, { countdown: count }, { merge: true });
         } else {
           if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+          isResolvingWinnerRef.current = false;
           await setDoc(roomRef, {
             state: 'ACTIVE_ROUND',
             questionStartTime: Date.now(),
@@ -511,6 +589,10 @@ export function useGameSocket({
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
     }
+    isResolvingWinnerRef.current = false;
+    lastResolvedQuestionIdRef.current = null;
+    roomScoresRef.current = {};
+
     setWinnerNotice(null);
     setLastAnswerStatus(null);
     setCountdown(null);
@@ -524,6 +606,8 @@ export function useGameSocket({
             lastResult: null,
             activePlayerCount: 0,
             players: [],
+            leaderboard: [],
+            scores: {},
           }
         : null
     );
@@ -531,24 +615,21 @@ export function useGameSocket({
     const roomRef = doc(db, 'rooms', roomId);
     const newSessionId = Date.now().toString();
 
-    // 1. Delete all registered player documents
+    // 1. Delete all registered player documents and subcollections
     try {
       const playersSnap = await getDocs(collection(db, 'rooms', roomId, 'players'));
+      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
       const batch = writeBatch(db);
       playersSnap.forEach((pDoc) => batch.delete(pDoc.ref));
-      
-      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
       subsSnap.forEach((sDoc) => batch.delete(sDoc.ref));
-
-      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
       ansSnap.forEach((aDoc) => batch.delete(aDoc.ref));
-
       await batch.commit();
     } catch (e) {
       console.error('Error clearing players on reset:', e);
     }
 
-    // 2. Reset room state to 0 players and update currentSessionId to invalidate existing phone connections
+    // 2. Reset room state to 0 players, clear scores, and update currentSessionId to invalidate existing phone connections
     await setDoc(roomRef, {
       state: 'LOBBY',
       hostReady: false,
@@ -559,6 +640,8 @@ export function useGameSocket({
       countdown: null,
       activePlayerCount: 0,
       players: [],
+      leaderboard: [],
+      scores: {},
       currentSessionId: newSessionId,
     }, { merge: true });
   }, [roomId]);
@@ -569,6 +652,8 @@ export function useGameSocket({
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
     }
+    isResolvingWinnerRef.current = false;
+    lastResolvedQuestionIdRef.current = null;
     setWinnerNotice(null);
     setLastAnswerStatus(null);
     setCountdown(null);

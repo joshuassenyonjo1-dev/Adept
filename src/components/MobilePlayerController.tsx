@@ -18,6 +18,7 @@ export const MobilePlayerController: React.FC = () => {
   const [typedAnswer, setTypedAnswer] = useState('');
   const [editingDeviceName, setEditingDeviceName] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -98,9 +99,14 @@ export const MobilePlayerController: React.FC = () => {
   const handleSubmitAnswer = (e?: React.FormEvent, customValue?: string) => {
     if (e) e.preventDefault();
     const val = customValue !== undefined ? customValue : typedAnswer;
-    if (!val.trim() || roomState?.state !== 'ACTIVE_ROUND') return;
+    if (!val.trim() || roomState?.state !== 'ACTIVE_ROUND' || isSubmitting) return;
+
+    setIsSubmitting(true);
     submitAnswer(val.trim());
     setTypedAnswer('');
+    setTimeout(() => {
+      setIsSubmitting(false);
+    }, 300);
   };
 
   const handleSaveDeviceName = (e: React.FormEvent) => {

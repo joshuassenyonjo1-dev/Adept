@@ -90,6 +90,7 @@ export interface RoomData {
   activePlayerCount: number;
   players: PlayerInfo[];
   leaderboard?: PlayerInfo[];
+  scores?: Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }>;
   lastResult: RoundResult | null;
   category: Category;
   difficulty: Difficulty;

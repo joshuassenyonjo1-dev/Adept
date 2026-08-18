@@ -20,6 +20,13 @@ const DIGIT_TO_WORD: Record<string, string> = {
   '18': 'eighteen',
   '19': 'nineteen',
   '20': 'twenty',
+  '30': 'thirty',
+  '40': 'forty',
+  '50': 'fifty',
+  '70': 'seventy',
+  '100': 'hundred',
+  '300': 'three hundred',
+  '1000': 'thousand',
 };
 
 const WORD_TO_DIGIT: Record<string, string> = Object.entries(DIGIT_TO_WORD).reduce(

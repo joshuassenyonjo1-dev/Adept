@@ -60,6 +60,8 @@ export interface RoundResult {
     deviceName: string;
     timeTakenMs: number;
     answerText: string;
+    score?: number;
+    wins?: number;
   } | null;
   submissionsCount: number;
   timeElapsedMs: number;
@@ -68,6 +70,9 @@ export interface RoundResult {
 export interface PlayerInfo {
   id: string;
   deviceName: string;
+  score?: number;
+  wins?: number;
+  rank?: number;
   joinedAt?: number;
   lastActive?: number;
 }
@@ -84,6 +89,7 @@ export interface RoomData {
   roundDurationSeconds: number;
   activePlayerCount: number;
   players: PlayerInfo[];
+  leaderboard?: PlayerInfo[];
   lastResult: RoundResult | null;
   category: Category;
   difficulty: Difficulty;
@@ -91,7 +97,7 @@ export interface RoomData {
   currentSessionId?: string;
   countdown?: number | null;
   winnerNotice?: {
-    winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string };
+    winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string; score?: number; wins?: number };
     question: TriviaQuestion;
   } | null;
 }

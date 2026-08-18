@@ -25,6 +25,8 @@ export const MobilePlayerController: React.FC = () => {
     roomState,
     myPlayerId,
     currentDeviceName,
+    myScore,
+    myRank,
     countdown,
     lastAnswerStatus,
     winnerNotice,
@@ -38,14 +40,31 @@ export const MobilePlayerController: React.FC = () => {
     setDeviceNameInput(currentDeviceName);
   }, [currentDeviceName]);
 
+  // STRICT INPUT / KEYBOARD RESET:
+  // Automatically clear unfinished typed text on ANY state change, countdown, or new round
+  useEffect(() => {
+    setTypedAnswer('');
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+  }, [
+    roomState?.state,
+    roomState?.currentQuestionIndex,
+    roomState?.currentQuestion?.id,
+  ]);
+
   // Auto focus answer input when round activates
   useEffect(() => {
     if (roomState?.state === 'ACTIVE_ROUND') {
+      setTypedAnswer('');
+      if (inputRef.current) {
+        inputRef.current.value = '';
+      }
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
     }
-  }, [roomState?.state]);
+  }, [roomState?.state, roomState?.currentQuestionIndex]);
 
   // Check if current phone is the winner for the currently active/just finished round
   const isWinner = roomState?.state === 'ROUND_OVER' && winnerNotice?.winner?.id === myPlayerId;
@@ -110,9 +129,14 @@ export const MobilePlayerController: React.FC = () => {
           <span className="flex items-center gap-2">
             <Trophy className="w-6 h-6 text-orange-500" /> WINNER
           </span>
-          <span className="text-white text-[18px]">
-            {currentDeviceName}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[14px] font-black">
+              ★ {myScore} {myScore === 1 ? 'pt' : 'pts'}
+            </span>
+            <span className="text-white text-[18px]">
+              {currentDeviceName}
+            </span>
+          </div>
         </div>
 
         {/* Main Winner Showcase */}
@@ -120,26 +144,31 @@ export const MobilePlayerController: React.FC = () => {
           <motion.div
             initial={{ scale: 0.8 }}
             animate={{ scale: 1 }}
-            className="mb-6"
+            className="mb-4"
           >
             <Trophy className="w-24 h-24 text-orange-500 drop-shadow-[0_0_25px_rgba(249,115,22,0.9)]" />
           </motion.div>
 
           <div>
-            <h1 className="text-[36px] font-extrabold tracking-tight text-white drop-shadow-lg leading-tight">
+            <h1 className="text-[34px] font-extrabold tracking-tight text-white drop-shadow-lg leading-tight">
               YOU WON THIS ROUND!
             </h1>
-            <p className="text-neutral-300 text-[20px] font-semibold mt-3">
+            <p className="text-neutral-300 text-[19px] font-semibold mt-2">
               Answer: <span className="text-orange-400 font-bold">{winnerNotice?.winner?.answerText}</span>
             </p>
           </div>
 
-          {winnerNotice?.winner?.timeTakenMs && (
-            <div className="mt-5 flex items-center justify-center gap-2 text-orange-400 font-extrabold text-[24px]">
-              <Zap className="w-6 h-6 text-orange-500 fill-orange-500" />
-              <span>{(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s</span>
+          <div className="mt-4 flex items-center justify-center gap-4 text-orange-400 font-extrabold text-[20px]">
+            {winnerNotice?.winner?.timeTakenMs && (
+              <div className="flex items-center gap-1.5 text-neutral-300 font-bold text-[17px]">
+                <Zap className="w-5 h-5 text-orange-500 fill-orange-500" />
+                <span>{(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s</span>
+              </div>
+            )}
+            <div className="px-3 py-1 rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[17px] font-black">
+              Score: {myScore} {myScore === 1 ? 'Point' : 'Points'}
             </div>
-          )}
+          </div>
         </div>
 
         <div className="z-10 w-full text-center">
@@ -156,24 +185,24 @@ export const MobilePlayerController: React.FC = () => {
     <div className="h-screen w-screen bg-black text-white flex flex-col justify-between p-5 select-none overflow-y-auto">
       {/* Top Header */}
       <header className="flex items-center justify-between py-2 border-b border-neutral-900 mb-2 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <Smartphone className="w-6 h-6 text-orange-500 shrink-0" />
+        <div className="flex items-center gap-2">
+          <Smartphone className="w-5 h-5 text-orange-500 shrink-0" />
           {editingDeviceName ? (
             <form onSubmit={handleSaveDeviceName} className="flex items-center gap-1.5">
               <input
                 type="text"
                 value={deviceNameInput}
                 onChange={(e) => setDeviceNameInput(e.target.value)}
-                className="bg-neutral-900 border border-orange-500 text-white text-[15px] px-2.5 py-1 rounded focus:outline-none w-36 font-bold"
+                className="bg-neutral-900 border border-orange-500 text-white text-[14px] px-2 py-0.5 rounded focus:outline-none w-32 font-bold"
                 maxLength={24}
               />
               <button type="submit" className="p-1 text-orange-400 hover:text-white cursor-pointer">
-                <Check className="w-5 h-5" />
+                <Check className="w-4 h-4" />
               </button>
             </form>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="text-[17px] font-bold text-white truncate max-w-[150px]">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[16px] font-bold text-white truncate max-w-[120px]">
                 {currentDeviceName}
               </span>
               <button
@@ -182,15 +211,18 @@ export const MobilePlayerController: React.FC = () => {
                 className="text-neutral-400 hover:text-orange-400 p-0.5 cursor-pointer"
                 title="Edit Device Name"
               >
-                <Edit2 className="w-4 h-4" />
+                <Edit2 className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
         </div>
 
-        {/* Mode Indicator */}
+        {/* Player Score & Mode Indicator */}
         <div className="flex items-center gap-2">
-          <span className="text-[14px] font-extrabold text-orange-400">
+          <span className="px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[13px] font-black">
+            ★ {myScore} {myScore === 1 ? 'pt' : 'pts'}
+          </span>
+          <span className="text-[13px] font-extrabold text-neutral-400 hidden xs:inline">
             {modeInfo.name}
           </span>
           <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-orange-500' : 'bg-red-500'}`} />
@@ -330,21 +362,34 @@ export const MobilePlayerController: React.FC = () => {
 
         {/* ROUND OVER / OTHER PLAYERS VIEW */}
         {roomState?.state === 'ROUND_OVER' && !isWinner && (
-          <div className="text-center space-y-4 py-6">
-            <Trophy className="w-14 h-14 text-neutral-600 mx-auto" />
-            <h3 className="text-[26px] font-extrabold text-white">Round Over!</h3>
+          <div className="text-center space-y-3.5 py-4">
+            <Trophy className="w-12 h-12 text-orange-500/60 mx-auto" />
+            <h3 className="text-[24px] font-extrabold text-white">Round Over!</h3>
             {winnerNotice?.winner && (
-              <p className="text-[20px] text-orange-400 font-bold">
-                Winner: {winnerNotice.winner.deviceName} (
-                {(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s)
-              </p>
+              <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3 space-y-1">
+                <p className="text-[17px] text-orange-400 font-bold">
+                  Winner: {winnerNotice.winner.deviceName}
+                </p>
+                <p className="text-[13px] text-neutral-400 font-medium">
+                  Solved in {(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s • Total Score: {winnerNotice.winner.score || 1} pts
+                </p>
+              </div>
             )}
             {winnerNotice?.question?.displayAnswer && (
-              <p className="text-[17px] text-neutral-300">
-                Answer: <strong className="text-white">{winnerNotice.question.displayAnswer}</strong>
+              <p className="text-[16px] text-neutral-300">
+                Answer: <strong className="text-white font-bold">{winnerNotice.question.displayAnswer}</strong>
               </p>
             )}
-            <p className="text-[15px] text-neutral-400">Next round starting soon...</p>
+
+            {/* My Score summary & Standings */}
+            <div className="pt-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-300 text-[14px] font-bold">
+                <span>Your Score: <strong>{myScore} pts</strong></span>
+                {myRank && <span>• Rank #{myRank}</span>}
+              </div>
+            </div>
+
+            <p className="text-[14px] text-neutral-400 pt-1">Look at Big Screen for next question...</p>
           </div>
         )}
       </main>

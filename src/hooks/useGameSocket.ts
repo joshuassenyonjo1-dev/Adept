@@ -211,11 +211,27 @@ export function useGameSocket({
         const isFresh = (now - lastActive) < 10000; // Active within last 10s
 
         if (isFresh && pData.id && pData.deviceName) {
-          activePlayers.push({ id: pData.id, deviceName: pData.deviceName });
+          activePlayers.push({
+            id: pData.id,
+            deviceName: pData.deviceName,
+            score: pData.score || 0,
+            wins: pData.wins || 0,
+            joinedAt: pData.joinedAt || 0,
+          });
         } else if (isHost && !isFresh) {
           staleDocRefs.push(pDoc.ref);
         }
       });
+
+      // Sort players by score descending for real-time leaderboard
+      const sortedLeaderboard = [...activePlayers]
+        .sort((a, b) => {
+          if ((b.score || 0) !== (a.score || 0)) {
+            return (b.score || 0) - (a.score || 0);
+          }
+          return (a.joinedAt || 0) - (b.joinedAt || 0);
+        })
+        .map((p, idx) => ({ ...p, rank: idx + 1 }));
 
       // Cleanup stale documents in background if host
       if (isHost && staleDocRefs.length > 0) {
@@ -228,7 +244,8 @@ export function useGameSocket({
         const roomRef = doc(db, 'rooms', roomId);
         setDoc(roomRef, {
           activePlayerCount: activePlayers.length,
-          players: activePlayers,
+          players: sortedLeaderboard,
+          leaderboard: sortedLeaderboard,
         }, { merge: true }).catch(console.error);
       }
     });
@@ -275,11 +292,34 @@ export function useGameSocket({
 
         if (isCorrect) {
           const timeTakenMs = Math.max(150, Date.now() - (currentRoom.questionStartTime || Date.now()));
+
+          // Fetch & increment cumulative player score
+          let currentScore = 1;
+          let currentWins = 1;
+          try {
+            const pDocRef = doc(db, 'rooms', roomId, 'players', sub.playerId);
+            const pDocSnap = await getDoc(pDocRef);
+            if (pDocSnap.exists()) {
+              const pData = pDocSnap.data();
+              currentScore = (pData.score || 0) + 1;
+              currentWins = (pData.wins || 0) + 1;
+            }
+            await setDoc(pDocRef, {
+              score: currentScore,
+              wins: currentWins,
+              lastWinAt: Date.now(),
+            }, { merge: true });
+          } catch (e) {
+            console.error('Error recording winner score:', e);
+          }
+
           const winner = {
             id: sub.playerId,
             deviceName: sub.deviceName,
             timeTakenMs,
             answerText: sub.answerText,
+            score: currentScore,
+            wins: currentWins,
           };
           const winnerNotice = {
             winner,
@@ -593,11 +633,17 @@ export function useGameSocket({
     [roomId, myPlayerId, isHost]
   );
 
+  const myPlayerInfo = roomState?.players?.find((p) => p.id === myPlayerId);
+  const myScore = myPlayerInfo?.score || 0;
+  const myRank = myPlayerInfo?.rank;
+
   return {
     connected,
     roomState,
     myPlayerId,
     currentDeviceName,
+    myScore,
+    myRank,
     countdown,
     lastAnswerStatus,
     winnerNotice,

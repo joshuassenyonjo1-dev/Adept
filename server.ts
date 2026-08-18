@@ -227,6 +227,22 @@ async function startServer() {
             const timeTakenMs = Date.now() - room.questionStartTime;
 
             if (isCorrect) {
+              // Winner! Increment score and update leaderboard
+              const existingPlayer = room.players.find((p) => p.id === playerId);
+              let newScore = 1;
+              let newWins = 1;
+              if (existingPlayer) {
+                existingPlayer.score = (existingPlayer.score || 0) + 1;
+                existingPlayer.wins = (existingPlayer.wins || 0) + 1;
+                newScore = existingPlayer.score;
+                newWins = existingPlayer.wins;
+              }
+
+              // Recalculate leaderboard rankings
+              room.leaderboard = [...room.players]
+                .sort((a, b) => (b.score || 0) - (a.score || 0))
+                .map((p, idx) => ({ ...p, rank: idx + 1 }));
+
               // Winner! First correct answer wins the round
               room.state = 'ROUND_OVER';
 
@@ -237,6 +253,8 @@ async function startServer() {
                   deviceName: deviceName || 'Smartphone',
                   timeTakenMs,
                   answerText,
+                  score: newScore,
+                  wins: newWins,
                 },
                 submissionsCount: 1,
                 timeElapsedMs: timeTakenMs,

@@ -10,7 +10,6 @@ import {
   Loader2,
   Wind,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { useGameSocket } from '../hooks/useGameSocket';
 import { StyledQRCode } from './StyledQRCode';
 import { WordFlashStage } from './WordFlashStage';
@@ -56,30 +55,6 @@ export const BigScreenHost: React.FC = () => {
   const playerUrl = typeof window !== 'undefined'
     ? `${window.location.origin.replace('-dev-', '-pre-')}?mode=player&connect=qr`
     : 'https://ai.studio';
-
-  // Confetti on win: strictly ONCE per win event on the big screen
-  const confettiTriggeredRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const currentWinnerId = winnerNotice?.winner?.id || roomState?.lastResult?.winner?.id;
-    const currentQId = winnerNotice?.question?.id || roomState?.lastResult?.question?.id;
-    const currentTime = winnerNotice?.winner?.timeTakenMs || roomState?.lastResult?.winner?.timeTakenMs;
-
-    if (roomState?.state === 'ROUND_OVER' && currentWinnerId) {
-      const winKey = `${currentWinnerId}_${currentQId || ''}_${currentTime || ''}`;
-      if (confettiTriggeredRef.current !== winKey) {
-        confettiTriggeredRef.current = winKey;
-        confetti({
-          particleCount: 180,
-          spread: 120,
-          origin: { y: 0.5 },
-          colors: ['#FF6B00', '#FFA500', '#FFFFFF', '#F97316', '#38BDF8', '#34D399'],
-        });
-      }
-    } else if (roomState?.state !== 'ROUND_OVER') {
-      confettiTriggeredRef.current = null;
-    }
-  }, [winnerNotice, roomState?.state, roomState?.lastResult]);
 
   const activeCount = roomState?.activePlayerCount || 0;
   const phoneText = activeCount === 1 ? '1 Phone' : `${activeCount} Phones`;

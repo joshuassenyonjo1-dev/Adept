@@ -1,0 +1,612 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  doc,
+  setDoc,
+  getDoc,
+  onSnapshot,
+  collection,
+  deleteDoc,
+  getDocs,
+  writeBatch,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { RoomData, TriviaQuestion, PlayerInfo, Category, Difficulty, GameMode } from '../types';
+import { BIBLICAL_QUESTION_BANK } from '../data/biblicalQuestions';
+import { getQuestionForMode } from '../data/allGameModes';
+import { checkAnswer } from '../utils/answerChecker';
+import { sounds } from '../utils/soundEffects';
+
+/**
+ * Auto-detect phone native device name from browser userAgent or stored code.
+ * E.g., "iPhone #4812", "Samsung Galaxy #9012", "Android Phone #3104"
+ */
+export function getPhoneDeviceName(): string {
+  if (typeof window === 'undefined') return 'Smartphone';
+
+  const customName = localStorage.getItem('bt_device_name');
+  if (customName && customName.trim()) {
+    return customName.trim();
+  }
+
+  const ua = navigator.userAgent;
+  let deviceType = 'Phone';
+  if (/iPhone/i.test(ua)) deviceType = 'iPhone';
+  else if (/iPad/i.test(ua)) deviceType = 'iPad';
+  else if (/Pixel/i.test(ua)) deviceType = 'Google Pixel';
+  else if (/Samsung/i.test(ua)) deviceType = 'Samsung Galaxy';
+  else if (/Android/i.test(ua)) deviceType = 'Android Phone';
+  else if (/Macintosh/i.test(ua)) deviceType = 'Macbook';
+  else if (/Windows/i.test(ua)) deviceType = 'Windows PC';
+
+  let storedId = sessionStorage.getItem('bt_tab_device_code');
+  if (!storedId) {
+    storedId = Math.floor(1000 + Math.random() * 9000).toString();
+    sessionStorage.setItem('bt_tab_device_code', storedId);
+  }
+
+  return `${deviceType} #${storedId}`;
+}
+
+export function getTabPlayerId(): string {
+  if (typeof window === 'undefined') return 'p-server';
+  let pid = sessionStorage.getItem('bt_tab_player_id');
+  if (!pid) {
+    pid = 'p-' + Math.random().toString(36).substring(2, 9);
+    sessionStorage.setItem('bt_tab_player_id', pid);
+  }
+  return pid;
+}
+
+export interface UseGameSocketProps {
+  roomId?: string;
+  isHost?: boolean;
+  deviceName?: string;
+}
+
+export function useGameSocket({
+  roomId = 'MAIN',
+  isHost = false,
+  deviceName: initialDeviceName,
+}: UseGameSocketProps) {
+  const [connected, setConnected] = useState<boolean>(true);
+  const [roomState, setRoomState] = useState<RoomData | null>(null);
+  const [myPlayerId, setMyPlayerId] = useState<string>(() => getTabPlayerId());
+  const [currentDeviceName, setCurrentDeviceName] = useState<string>(
+    () => initialDeviceName || getPhoneDeviceName()
+  );
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [lastAnswerStatus, setLastAnswerStatus] = useState<{ isCorrect: boolean; answerText?: string } | null>(null);
+  const [winnerNotice, setWinnerNotice] = useState<{
+    winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string };
+    question: TriviaQuestion;
+  } | null>(null);
+
+  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Player Lifecycle & Active Heartbeat
+  useEffect(() => {
+    if (isHost || !myPlayerId) return;
+
+    const playerRef = doc(db, 'rooms', roomId, 'players', myPlayerId);
+
+    // Initial Registration
+    setDoc(playerRef, {
+      id: myPlayerId,
+      deviceName: currentDeviceName,
+      joinedAt: Date.now(),
+      lastActive: Date.now(),
+    }, { merge: true }).catch(console.error);
+
+    // Active Heartbeat every 4 seconds
+    const heartbeat = setInterval(() => {
+      setDoc(playerRef, {
+        id: myPlayerId,
+        deviceName: currentDeviceName,
+        lastActive: Date.now(),
+      }, { merge: true }).catch(console.error);
+    }, 4000);
+
+    // Cleanup on tab close/unload
+    const handleLeave = () => {
+      try {
+        sessionStorage.removeItem('connected_via_qr');
+        sessionStorage.removeItem('room_session_id');
+      } catch (e) {}
+      deleteDoc(playerRef).catch(() => {});
+    };
+
+    window.addEventListener('beforeunload', handleLeave);
+    window.addEventListener('pagehide', handleLeave);
+
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener('beforeunload', handleLeave);
+      window.removeEventListener('pagehide', handleLeave);
+      deleteDoc(playerRef).catch(() => {});
+    };
+  }, [roomId, isHost, myPlayerId, currentDeviceName]);
+
+  // Main Room Document Listener
+  useEffect(() => {
+    const roomRef = doc(db, 'rooms', roomId);
+
+    const unsubRoom = onSnapshot(roomRef, (docSnap) => {
+      setConnected(true);
+      if (docSnap.exists()) {
+        const data = docSnap.data() as any;
+        setRoomState(data as RoomData);
+
+        // When host presses Home (resetGame), currentSessionId changes
+        if (!isHost) {
+          const storedSession = typeof window !== 'undefined' ? sessionStorage.getItem('room_session_id') : null;
+          if (data.currentSessionId) {
+            if (!storedSession) {
+              sessionStorage.setItem('room_session_id', data.currentSessionId);
+            } else if (storedSession !== data.currentSessionId) {
+              // The host clicked home and invalidated this session! Clear QR connection and force rescan
+              sessionStorage.removeItem('connected_via_qr');
+              sessionStorage.removeItem('room_session_id');
+              window.location.href = window.location.pathname + '?mode=player';
+            }
+          }
+        }
+
+        if (typeof data.countdown === 'number') {
+          setCountdown(data.countdown);
+        } else {
+          setCountdown(null);
+        }
+
+        if (data.winnerNotice) {
+          setWinnerNotice(data.winnerNotice);
+        } else {
+          setWinnerNotice(null);
+        }
+
+        if (data.state === 'LOBBY' || data.state === 'COUNTDOWN' || data.state === 'ACTIVE_ROUND') {
+          setLastAnswerStatus(null);
+        }
+      } else if (isHost) {
+        // Initialize room if document doesn't exist yet
+        const initialRoom: RoomData = {
+          code: roomId,
+          state: 'LOBBY',
+          hostReady: false,
+          gameMode: 'TRIVIA',
+          currentQuestion: null,
+          currentQuestionIndex: -1,
+          totalQuestions: BIBLICAL_QUESTION_BANK.length,
+          questionStartTime: null,
+          roundDurationSeconds: 25,
+          activePlayerCount: 0,
+          players: [],
+          lastResult: null,
+          category: 'ALL',
+          difficulty: 'easy',
+          useAiQuestions: false,
+        };
+        setDoc(roomRef, initialRoom).catch(console.error);
+      }
+    }, (error) => {
+      console.error('Firestore room listener error:', error);
+      setConnected(false);
+    });
+
+    return () => {
+      unsubRoom();
+    };
+  }, [roomId, isHost]);
+
+  // Players Snapshot Listener with Stale Cleanup
+  useEffect(() => {
+    const playersCol = collection(db, 'rooms', roomId, 'players');
+    const unsubPlayers = onSnapshot(playersCol, (snapshot) => {
+      const now = Date.now();
+      const activePlayers: PlayerInfo[] = [];
+      const staleDocRefs: any[] = [];
+
+      snapshot.forEach((pDoc) => {
+        const pData = pDoc.data();
+        const lastActive = pData.lastActive || pData.joinedAt || 0;
+        const isFresh = (now - lastActive) < 10000; // Active within last 10s
+
+        if (isFresh && pData.id && pData.deviceName) {
+          activePlayers.push({ id: pData.id, deviceName: pData.deviceName });
+        } else if (isHost && !isFresh) {
+          staleDocRefs.push(pDoc.ref);
+        }
+      });
+
+      // Cleanup stale documents in background if host
+      if (isHost && staleDocRefs.length > 0) {
+        staleDocRefs.forEach((ref) => {
+          deleteDoc(ref).catch(() => {});
+        });
+      }
+
+      if (isHost) {
+        const roomRef = doc(db, 'rooms', roomId);
+        setDoc(roomRef, {
+          activePlayerCount: activePlayers.length,
+          players: activePlayers,
+        }, { merge: true }).catch(console.error);
+      }
+    });
+
+    return () => {
+      unsubPlayers();
+    };
+  }, [roomId, isHost]);
+
+  // Answer Results Listener for non-host players
+  useEffect(() => {
+    if (isHost || !myPlayerId) return;
+
+    const resultRef = doc(db, 'rooms', roomId, 'answer_results', myPlayerId);
+    const unsubResult = onSnapshot(resultRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const res = docSnap.data();
+        setLastAnswerStatus({ isCorrect: res.isCorrect });
+      }
+    });
+
+    return () => {
+      unsubResult();
+    };
+  }, [roomId, isHost, myPlayerId]);
+
+  // Submissions Listener for Host
+  useEffect(() => {
+    if (!isHost) return;
+
+    const subsCol = collection(db, 'rooms', roomId, 'submissions');
+    const unsubSubs = onSnapshot(subsCol, async (snapshot) => {
+      if (snapshot.empty) return;
+
+      const roomSnap = await getDoc(doc(db, 'rooms', roomId));
+      if (!roomSnap.exists()) return;
+      const currentRoom = roomSnap.data() as any;
+
+      if (currentRoom.state !== 'ACTIVE_ROUND' || !currentRoom.currentQuestion) return;
+
+      for (const subDoc of snapshot.docs) {
+        const sub = subDoc.data();
+        const isCorrect = checkAnswer(sub.answerText, currentRoom.currentQuestion.acceptedAnswers || []);
+
+        if (isCorrect) {
+          const timeTakenMs = Math.max(150, Date.now() - (currentRoom.questionStartTime || Date.now()));
+          const winner = {
+            id: sub.playerId,
+            deviceName: sub.deviceName,
+            timeTakenMs,
+            answerText: sub.answerText,
+          };
+          const winnerNotice = {
+            winner,
+            question: currentRoom.currentQuestion,
+          };
+          const lastResult = {
+            question: currentRoom.currentQuestion,
+            winner,
+            submissionsCount: snapshot.docs.length,
+            timeElapsedMs: timeTakenMs,
+          };
+
+          // Mark round over with winner
+          await setDoc(doc(db, 'rooms', roomId), {
+            state: 'ROUND_OVER',
+            winnerNotice,
+            lastResult,
+            countdown: null,
+          }, { merge: true });
+
+          sounds.playVictoryFanfare();
+
+          // Delete all submissions
+          try {
+            const batch = writeBatch(db);
+            snapshot.docs.forEach((d) => batch.delete(d.ref));
+            await batch.commit();
+          } catch (e) {
+            console.error('Error clearing submissions:', e);
+          }
+          break;
+        } else {
+          // Notify player of wrong answer
+          await setDoc(doc(db, 'rooms', roomId, 'answer_results', sub.playerId), {
+            isCorrect: false,
+            timestamp: Date.now(),
+          }).catch(console.error);
+
+          // Clear wrong submission
+          await deleteDoc(subDoc.ref).catch(console.error);
+        }
+      }
+    });
+
+    return () => {
+      unsubSubs();
+    };
+  }, [roomId, isHost]);
+
+  // Host Action: Select / Change Game Mode
+  const setGameMode = useCallback(
+    async (newMode: GameMode) => {
+      if (!isHost) return;
+      const roomRef = doc(db, 'rooms', roomId);
+      await setDoc(roomRef, { gameMode: newMode }, { merge: true }).catch(console.error);
+    },
+    [roomId, isHost]
+  );
+
+  // Host Action: Ready / Start Countdown
+  const sendHostReady = useCallback(async () => {
+    sounds.playReadyChime();
+    const roomRef = doc(db, 'rooms', roomId);
+
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+    }
+
+    const roomSnap = await getDoc(roomRef);
+    const roomData = roomSnap.data() as any;
+    const currentMode = roomData?.gameMode || 'TRIVIA';
+
+    const { question, nextIndex } = getQuestionForMode(
+      currentMode,
+      roomData?.category || 'ALL',
+      roomData?.difficulty || 'easy',
+      undefined
+    );
+
+    await setDoc(roomRef, {
+      state: 'COUNTDOWN',
+      hostReady: true,
+      countdown: 3,
+      currentQuestion: question,
+      currentQuestionIndex: nextIndex,
+      winnerNotice: null,
+      lastResult: null,
+    }, { merge: true });
+
+    let count = 3;
+    sounds.playTick();
+
+    countdownIntervalRef.current = setInterval(async () => {
+      count--;
+      if (count > 0) {
+        sounds.playTick();
+        await setDoc(roomRef, { countdown: count }, { merge: true });
+      } else {
+        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+        await setDoc(roomRef, {
+          state: 'ACTIVE_ROUND',
+          questionStartTime: Date.now(),
+          countdown: null,
+          winnerNotice: null,
+        }, { merge: true });
+      }
+    }, 1000);
+  }, [roomId]);
+
+  // Host Action: Next Round
+  const nextRound = useCallback(
+    async (category?: string, difficulty?: string, useAiQuestions?: boolean, targetMode?: GameMode) => {
+      const roomRef = doc(db, 'rooms', roomId);
+
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+      }
+
+      setWinnerNotice(null);
+      setLastAnswerStatus(null);
+
+      // Immediately set transition state in Firestore so winner screen doesn't glitch
+      await setDoc(roomRef, {
+        state: 'LOADING_NEXT_ROUND',
+        winnerNotice: null,
+        lastResult: null,
+        countdown: null,
+      }, { merge: true });
+
+      const roomSnap = await getDoc(roomRef);
+      const roomData = roomSnap.data() as any;
+      const lastQId = roomData?.currentQuestion?.id;
+      const modeToUse = targetMode || roomData?.gameMode || 'TRIVIA';
+
+      const { question, nextIndex } = getQuestionForMode(
+        modeToUse,
+        category || roomData?.category || 'ALL',
+        difficulty || roomData?.difficulty || 'easy',
+        lastQId
+      );
+
+      // Clear answer_results
+      try {
+        const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+        const batch = writeBatch(db);
+        answerResultsSnap.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      } catch (e) {
+        console.error('Error clearing answer results:', e);
+      }
+
+      await setDoc(roomRef, {
+        state: 'COUNTDOWN',
+        countdown: 3,
+        category: category || roomData?.category || 'ALL',
+        difficulty: difficulty || roomData?.difficulty || 'easy',
+        gameMode: modeToUse,
+        useAiQuestions: !!useAiQuestions,
+        currentQuestion: question,
+        currentQuestionIndex: nextIndex,
+        winnerNotice: null,
+        lastResult: null,
+      }, { merge: true });
+
+      let count = 3;
+      sounds.playTick();
+
+      countdownIntervalRef.current = setInterval(async () => {
+        count--;
+        if (count > 0) {
+          sounds.playTick();
+          await setDoc(roomRef, { countdown: count }, { merge: true });
+        } else {
+          if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+          await setDoc(roomRef, {
+            state: 'ACTIVE_ROUND',
+            questionStartTime: Date.now(),
+            countdown: null,
+            winnerNotice: null,
+          }, { merge: true });
+        }
+      }, 1000);
+    },
+    [roomId]
+  );
+
+  // Host Action: Reset Game - Clears all connected players and resets room to lobby with 0 phones
+  const resetGame = useCallback(async () => {
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+    }
+    setWinnerNotice(null);
+    setLastAnswerStatus(null);
+    setCountdown(null);
+    setRoomState((prev) =>
+      prev
+        ? {
+            ...prev,
+            state: 'LOBBY',
+            countdown: null,
+            winnerNotice: null,
+            lastResult: null,
+            activePlayerCount: 0,
+            players: [],
+          }
+        : null
+    );
+
+    const roomRef = doc(db, 'rooms', roomId);
+    const newSessionId = Date.now().toString();
+
+    // 1. Delete all registered player documents
+    try {
+      const playersSnap = await getDocs(collection(db, 'rooms', roomId, 'players'));
+      const batch = writeBatch(db);
+      playersSnap.forEach((pDoc) => batch.delete(pDoc.ref));
+      
+      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+      subsSnap.forEach((sDoc) => batch.delete(sDoc.ref));
+
+      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+      ansSnap.forEach((aDoc) => batch.delete(aDoc.ref));
+
+      await batch.commit();
+    } catch (e) {
+      console.error('Error clearing players on reset:', e);
+    }
+
+    // 2. Reset room state to 0 players and update currentSessionId to invalidate existing phone connections
+    await setDoc(roomRef, {
+      state: 'LOBBY',
+      hostReady: false,
+      currentQuestion: null,
+      currentQuestionIndex: -1,
+      winnerNotice: null,
+      lastResult: null,
+      countdown: null,
+      activePlayerCount: 0,
+      players: [],
+      currentSessionId: newSessionId,
+    }, { merge: true });
+  }, [roomId]);
+
+  // Host Action: Skip Round to Modes Selection screen without disconnecting connected players
+  const skipToModes = useCallback(async () => {
+    if (!isHost) return;
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+    }
+    setWinnerNotice(null);
+    setLastAnswerStatus(null);
+    setCountdown(null);
+
+    const roomRef = doc(db, 'rooms', roomId);
+
+    // Clear submissions and answer results
+    try {
+      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+      const batch = writeBatch(db);
+      subsSnap.forEach((sDoc) => batch.delete(sDoc.ref));
+      ansSnap.forEach((aDoc) => batch.delete(aDoc.ref));
+      await batch.commit();
+    } catch (e) {
+      console.error('Error clearing submissions on skip:', e);
+    }
+
+    // Set state to MODE_SELECT keeping connected players and session intact
+    await setDoc(roomRef, {
+      state: 'MODE_SELECT',
+      hostReady: false,
+      currentQuestion: null,
+      currentQuestionIndex: -1,
+      winnerNotice: null,
+      lastResult: null,
+      countdown: null,
+    }, { merge: true });
+  }, [roomId, isHost]);
+
+  // Player Action: Submit Answer
+  const submitAnswer = useCallback(
+    async (answerText: string) => {
+      if (!myPlayerId) return;
+      setLastAnswerStatus(null);
+      const subRef = doc(db, 'rooms', roomId, 'submissions', myPlayerId);
+      await setDoc(subRef, {
+        playerId: myPlayerId,
+        deviceName: currentDeviceName,
+        answerText,
+        submittedAt: Date.now(),
+      }).catch(console.error);
+    },
+    [roomId, myPlayerId, currentDeviceName]
+  );
+
+  // Player Action: Update Device Name
+  const updateDeviceName = useCallback(
+    async (newDeviceName: string) => {
+      setCurrentDeviceName(newDeviceName);
+      localStorage.setItem('bt_device_name', newDeviceName);
+
+      if (!isHost && myPlayerId) {
+        const playerRef = doc(db, 'rooms', roomId, 'players', myPlayerId);
+        await setDoc(playerRef, {
+          id: myPlayerId,
+          deviceName: newDeviceName,
+          lastActive: Date.now(),
+        }, { merge: true }).catch(console.error);
+      }
+    },
+    [roomId, myPlayerId, isHost]
+  );
+
+  return {
+    connected,
+    roomState,
+    myPlayerId,
+    currentDeviceName,
+    countdown,
+    lastAnswerStatus,
+    winnerNotice,
+    sendHostReady,
+    submitAnswer,
+    nextRound,
+    resetGame,
+    skipToModes,
+    setGameMode,
+    updateDeviceName,
+  };
+}

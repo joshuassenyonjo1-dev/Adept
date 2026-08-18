@@ -1,0 +1,6 @@
+{
+  "name": "Biblical Trivia Big Screen Game",
+  "description": "A real-time big screen monitor game where players scan a QR code on their smartphones to compete in rapid Biblical trivia face-offs.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

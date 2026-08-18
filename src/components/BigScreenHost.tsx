@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   Play,
   Smartphone,
@@ -9,10 +9,6 @@ import {
   SkipForward,
   Loader2,
   Wind,
-  Crown,
-  Medal,
-  Users,
-  X,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../utils/soundEffects';
@@ -36,8 +32,6 @@ export const BigScreenHost: React.FC = () => {
     isHost: true,
   });
 
-  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
-
   // Calculate dynamic responsive QR code size based on available screen space & aspect ratio
   const [qrSize, setQrSize] = useState<number>(380);
 
@@ -46,9 +40,6 @@ export const BigScreenHost: React.FC = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
       
-      // Calculate max available dimension for the QR code in the left column
-      // Height budget: h minus top mode bar (~60px), phones indicator (~45px), start button (~85px), paddings (~70px) = h * 0.52
-      // Width budget: left half width minus padding = (w * 0.5) * 0.85 = w * 0.42
       const availableH = h * 0.52;
       const availableW = w * 0.42;
       const targetSize = Math.min(availableW, availableH);
@@ -56,7 +47,10 @@ export const BigScreenHost: React.FC = () => {
     };
     handleResize();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      confetti.reset();
+    };
   }, []);
 
   // Player URL carrying the connection code so phones connect only via scanning
@@ -68,49 +62,52 @@ export const BigScreenHost: React.FC = () => {
   const phoneText = activeCount === 1 ? '1 Phone' : `${activeCount} Phones`;
 
   // Exactly-once trigger for round-end confetti burst and brief chime on the big screen
-  const roundEndTriggeredRef = useRef<string | null>(null);
+  const lastConfettiQuestionIdRef = useRef<string | null>(null);
+
+  const [isReturningHome, setIsReturningHome] = useState<boolean>(false);
 
   useEffect(() => {
+    if (isReturningHome) {
+      confetti.reset();
+      return;
+    }
+
     if (roomState?.state === 'ROUND_OVER') {
-      const qId = roomState?.currentQuestion?.id || roomState?.lastResult?.question?.id || String(roomState?.currentQuestionIndex ?? 'q');
-      const winnerId = winnerNotice?.winner?.id || roomState?.lastResult?.winner?.id || 'nobody';
-      const roundKey = `${roomState?.currentQuestionIndex}_${qId}_${winnerId}`;
+      const qId = roomState?.currentQuestion?.id || roomState?.lastResult?.question?.id || `q_${roomState?.currentQuestionIndex}`;
 
-      if (roundEndTriggeredRef.current !== roundKey) {
-        roundEndTriggeredRef.current = roundKey;
+      if (lastConfettiQuestionIdRef.current !== qId) {
+        lastConfettiQuestionIdRef.current = qId;
 
-        // 1. Confetti burst: strictly once per round end
+        // Confetti burst: strictly once per round end
         confetti({
-          particleCount: 160,
+          particleCount: 150,
           spread: 110,
           origin: { y: 0.5 },
           colors: ['#FF6B00', '#FFA500', '#FFFFFF', '#F97316', '#38BDF8', '#34D399'],
         });
 
-        // 2. Brief chime: strictly once per round end
+        // Brief chime: strictly once per round end
         sounds.playRoundEndChime();
       }
     } else {
-      roundEndTriggeredRef.current = null;
+      lastConfettiQuestionIdRef.current = null;
     }
   }, [
     roomState?.state,
     roomState?.currentQuestionIndex,
     roomState?.currentQuestion?.id,
-    roomState?.lastResult,
-    winnerNotice,
+    isReturningHome,
   ]);
-
-  const [isReturningHome, setIsReturningHome] = useState<boolean>(false);
 
   const handleReturnHome = async () => {
     setIsReturningHome(true);
+    confetti.reset();
     try {
       await resetGame();
     } finally {
       setTimeout(() => {
         setIsReturningHome(false);
-      }, 500);
+      }, 400);
     }
   };
 
@@ -219,7 +216,7 @@ export const BigScreenHost: React.FC = () => {
                 <span className="text-neutral-400">Connected</span>
               </motion.div>
 
-              {/* Stylized Orange QR Code (Scales up seamlessly with screen size) */}
+              {/* Stylized Orange QR Code */}
               <motion.div
                 initial={{ scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -331,24 +328,23 @@ export const BigScreenHost: React.FC = () => {
           <div className="w-full flex items-center justify-between px-4">
             <div className="w-1/3" />
 
-            {/* Connected Phones Indicator (Centered in the middle, exactly same position as other game states) */}
+            {/* Connected Phones Indicator */}
             <div className="w-1/3 flex items-center justify-center gap-[0.8vw] text-white font-bold text-[clamp(18px,2.2vmin,24px)]">
               <Smartphone className="w-[2.6vmin] h-[2.6vmin] min-w-[18px] min-h-[18px] text-orange-500 animate-pulse" />
               <span className="text-orange-500 font-extrabold">{phoneText}</span>
               <span className="text-neutral-400">Connected</span>
             </div>
 
-            {/* Right side spacer to balance layout */}
             <div className="w-1/3" />
           </div>
 
-          {/* Center Mode Selection & Scoreboard */}
+          {/* Center Mode Selection */}
           <div className="my-auto flex flex-col items-center justify-center text-center space-y-6 w-full max-w-4xl">
             <div className="space-y-4 flex flex-col items-center w-full">
               <span className="text-neutral-400 font-extrabold text-[clamp(16px,2vmin,22px)] uppercase tracking-widest">
-                GAME MODE:
+                SELECT GAME MODE
               </span>
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 {GAME_MODES.map((mode) => {
                   const isSelected = currentMode === mode.id;
                   return (
@@ -357,9 +353,9 @@ export const BigScreenHost: React.FC = () => {
                       type="button"
                       onClick={() => setGameMode(mode.id)}
                       id={`mode-select-btn-${mode.id.toLowerCase()}`}
-                      className={`px-4 py-2 rounded-xl font-extrabold text-[clamp(14px,1.7vmin,17px)] transition-all cursor-pointer ${
+                      className={`px-5 py-2.5 rounded-xl font-extrabold text-[clamp(15px,1.8vmin,18px)] transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-orange-500 text-black shadow-[0_0_20px_rgba(249,115,22,0.6)] scale-105'
+                          ? 'bg-orange-500 text-black shadow-[0_0_25px_rgba(249,115,22,0.6)] scale-105'
                           : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800'
                       }`}
                     >
@@ -368,43 +364,6 @@ export const BigScreenHost: React.FC = () => {
                   );
                 })}
               </div>
-            </div>
-
-            {/* Standings & Scores Button in Mode Menu */}
-            <div className="w-full flex flex-col items-center pt-2">
-              <button
-                type="button"
-                onClick={() => setShowLeaderboard(true)}
-                id="mode-menu-view-scores"
-                className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-neutral-900/90 hover:bg-neutral-800 border border-orange-500/50 text-orange-400 font-black text-[clamp(14px,1.8vmin,18px)] transition-all cursor-pointer shadow-[0_0_20px_rgba(249,115,22,0.2)] hover:border-orange-400 active:scale-95"
-              >
-                <Trophy className="w-5 h-5 text-orange-500" />
-                <span>VIEW SCOREBOARD & RANKINGS</span>
-                {roomState?.leaderboard && roomState.leaderboard.length > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 text-xs font-bold border border-orange-500/40">
-                    {roomState.leaderboard.filter((p) => (p.score || 0) > 0).length} active
-                  </span>
-                )}
-              </button>
-
-              {/* Quick Preview of Top 3 Scored Players if any scores exist */}
-              {roomState?.leaderboard && roomState.leaderboard.some((p) => (p.score || 0) > 0) && (
-                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
-                  {roomState.leaderboard
-                    .filter((p) => (p.score || 0) > 0)
-                    .slice(0, 3)
-                    .map((p, idx) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-neutral-950/80 border border-neutral-800 text-[13px] font-bold text-neutral-300"
-                      >
-                        <span>{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
-                        <span className="text-white font-semibold">{p.deviceName}:</span>
-                        <span className="text-orange-400 font-black">{p.score} {p.score === 1 ? 'pt' : 'pts'}</span>
-                      </div>
-                    ))}
-                </div>
-              )}
             </div>
           </div>
 
@@ -509,18 +468,17 @@ export const BigScreenHost: React.FC = () => {
               </span>
             </div>
 
-            {/* Connected Phones Indicator (Centered in the middle) */}
+            {/* Connected Phones Indicator */}
             <div className="w-1/3 flex items-center justify-center gap-[0.8vw] text-white font-bold text-[clamp(18px,2.2vmin,24px)]">
               <Smartphone className="w-[2.6vmin] h-[2.6vmin] min-w-[18px] min-h-[18px] text-orange-500 animate-pulse" />
               <span className="text-orange-500 font-extrabold">{phoneText}</span>
               <span className="text-neutral-400">Connected</span>
             </div>
 
-            {/* Right side spacer to balance layout */}
             <div className="w-1/3" />
           </div>
 
-          {/* EMOJI GUESS MODE DISPLAY (No boxed tile, clean typography on black) */}
+          {/* EMOJI GUESS MODE DISPLAY (Actual question emojis to guess) */}
           {hasEmojis && (
             <div className="my-auto max-w-[85vw] flex flex-col items-center justify-center space-y-[4vh]">
               <span className="text-[clamp(75px,14vmin,160px)] tracking-widest select-none filter drop-shadow-[0_0_30px_rgba(255,255,255,0.4)]">
@@ -588,36 +546,20 @@ export const BigScreenHost: React.FC = () => {
               {winnerNotice?.winner?.deviceName || roomState.lastResult?.winner?.deviceName || 'Winner'}
             </h2>
 
-            <div className="flex flex-wrap items-center justify-center gap-[1.5vw] text-[clamp(18px,2.4vmin,26px)]">
-              {(winnerNotice?.winner?.timeTakenMs || roomState.lastResult?.winner?.timeTakenMs) && (
-                <div className="flex items-center gap-[0.6vw] text-orange-400 font-bold">
-                  <Zap className="w-[2.6vmin] h-[2.6vmin] min-w-[18px] min-h-[18px] fill-orange-500 text-orange-500" />
-                  <span>
-                    Time:{' '}
-                    {(
-                      (winnerNotice?.winner?.timeTakenMs ||
-                        roomState.lastResult?.winner?.timeTakenMs ||
-                        1000) / 1000
-                    ).toFixed(2)}
-                    s
-                  </span>
-                </div>
-              )}
-
-              {/* Total Score Badge */}
-              <div className="px-3.5 py-1 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/40 font-extrabold text-[clamp(16px,2vmin,22px)] flex items-center gap-1.5 shadow-[0_0_15px_rgba(249,115,22,0.2)]">
-                <Crown className="w-4 h-4 text-amber-400" />
+            {(winnerNotice?.winner?.timeTakenMs || roomState.lastResult?.winner?.timeTakenMs) && (
+              <div className="flex items-center gap-[0.6vw] text-orange-400 font-bold text-[clamp(18px,2.4vmin,26px)]">
+                <Zap className="w-[2.6vmin] h-[2.6vmin] min-w-[18px] min-h-[18px] fill-orange-500 text-orange-500" />
                 <span>
-                  Total Score:{' '}
-                  <strong>
-                    {winnerNotice?.winner?.score || roomState.lastResult?.winner?.score || 1}{' '}
-                    {(winnerNotice?.winner?.score || roomState.lastResult?.winner?.score || 1) === 1
-                      ? 'Point'
-                      : 'Points'}
-                  </strong>
+                  Time:{' '}
+                  {(
+                    (winnerNotice?.winner?.timeTakenMs ||
+                      roomState.lastResult?.winner?.timeTakenMs ||
+                      1000) / 1000
+                  ).toFixed(2)}
+                  s
                 </span>
               </div>
-            </div>
+            )}
 
             {/* Correct Answer Showcase */}
             <div className="mt-[0.5vh] text-center flex flex-col items-center space-y-[0.8vh]">
@@ -646,34 +588,6 @@ export const BigScreenHost: React.FC = () => {
                 </p>
               )}
             </div>
-
-            {/* Live Standings Mini-Bar (Top 3-4 Players) */}
-            {roomState?.leaderboard && roomState.leaderboard.length > 0 && (
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-2 max-w-4xl">
-                {roomState.leaderboard.slice(0, 4).map((player, idx) => (
-                  <div
-                    key={player.id}
-                    className={`flex items-center gap-2 px-3 py-1 rounded-xl text-[clamp(13px,1.6vmin,16px)] font-bold border transition-all ${
-                      idx === 0
-                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
-                        : idx === 1
-                        ? 'bg-neutral-800/90 text-neutral-200 border-neutral-600'
-                        : idx === 2
-                        ? 'bg-orange-950/40 text-orange-300 border-orange-800/50'
-                        : 'bg-neutral-900/60 text-neutral-400 border-neutral-800'
-                    }`}
-                  >
-                    <span>
-                      {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
-                    </span>
-                    <span className="truncate max-w-[120px]">{player.deviceName}</span>
-                    <span className="font-extrabold text-orange-400">
-                      {player.score || 0} {player.score === 1 ? 'pt' : 'pts'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Action Area: Mode Switcher & START NEXT ROUND */}
@@ -713,116 +627,7 @@ export const BigScreenHost: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* FULL LEADERBOARD OVERLAY MODAL */}
-      <AnimatePresence>
-        {showLeaderboard && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none"
-            onClick={() => setShowLeaderboard(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-neutral-950 border border-neutral-800 rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-[0_0_60px_rgba(249,115,22,0.2)] max-h-[85vh] flex flex-col"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Modal Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-neutral-800">
-                <div className="flex items-center gap-3">
-                  <Trophy className="w-8 h-8 text-orange-500" />
-                  <div>
-                    <h2 className="text-[26px] font-black text-white tracking-wide">
-                      GAME LEADERBOARD
-                    </h2>
-                    <p className="text-[14px] text-neutral-400 font-medium">
-                      Real-time scores & round rankings
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowLeaderboard(false)}
-                  className="p-2 text-neutral-400 hover:text-white rounded-xl bg-neutral-900 border border-neutral-800 transition-colors cursor-pointer"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              {/* Leaderboard List */}
-              <div className="flex-1 overflow-y-auto py-4 space-y-2.5 my-2 pr-1">
-                {(!roomState?.leaderboard || roomState.leaderboard.length === 0) ? (
-                  <div className="text-center py-12 text-neutral-500 space-y-2">
-                    <Users className="w-12 h-12 mx-auto text-neutral-600 animate-pulse" />
-                    <p className="text-[18px] font-bold">No scores recorded yet</p>
-                    <p className="text-[14px]">Connect phones and win rounds to climb the leaderboard!</p>
-                  </div>
-                ) : (
-                  roomState.leaderboard.map((player, index) => {
-                    const isTop3 = index < 3;
-                    const points = player.score || 0;
-                    return (
-                      <div
-                        key={player.id}
-                        className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
-                          index === 0
-                            ? 'bg-amber-500/10 border-amber-500/40 text-white shadow-[0_0_20px_rgba(245,158,11,0.15)]'
-                            : index === 1
-                            ? 'bg-neutral-900 border-neutral-700 text-white'
-                            : index === 2
-                            ? 'bg-orange-950/30 border-orange-800/40 text-white'
-                            : 'bg-neutral-900/50 border-neutral-800 text-neutral-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-10 h-10 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-center font-black text-[18px]">
-                            {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}
-                          </div>
-                          <div>
-                            <span className="text-[18px] font-bold text-white">
-                              {player.deviceName}
-                            </span>
-                            <div className="text-[12px] text-neutral-400 font-semibold">
-                              {points} {points === 1 ? 'Round Won' : 'Rounds Won'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <span className="text-[24px] font-black text-orange-400">
-                              {points}
-                            </span>
-                            <span className="text-[14px] text-neutral-400 ml-1 font-bold">
-                              {points === 1 ? 'pt' : 'pts'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Modal Footer */}
-              <div className="pt-4 border-t border-neutral-800 flex items-center justify-between text-[14px] text-neutral-400">
-                <span>{roomState?.activePlayerCount || 0} Players in room</span>
-                <button
-                  type="button"
-                  onClick={() => setShowLeaderboard(false)}
-                  className="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-black font-extrabold cursor-pointer transition-all uppercase tracking-wider text-[14px]"
-                >
-                  Close
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };
+

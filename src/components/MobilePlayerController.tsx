@@ -26,8 +26,6 @@ export const MobilePlayerController: React.FC = () => {
     roomState,
     myPlayerId,
     currentDeviceName,
-    myScore,
-    myRank,
     countdown,
     lastAnswerStatus,
     winnerNotice,
@@ -72,7 +70,10 @@ export const MobilePlayerController: React.FC = () => {
 
   // Confetti burst every 1 second on phone while winning
   useEffect(() => {
-    if (!isWinner) return;
+    if (!isWinner) {
+      confetti.reset();
+      return;
+    }
 
     // Immediate initial burst
     confetti({
@@ -93,6 +94,7 @@ export const MobilePlayerController: React.FC = () => {
 
     return () => {
       clearInterval(interval);
+      confetti.reset();
     };
   }, [isWinner]);
 
@@ -135,14 +137,9 @@ export const MobilePlayerController: React.FC = () => {
           <span className="flex items-center gap-2">
             <Trophy className="w-6 h-6 text-orange-500" /> WINNER
           </span>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[14px] font-black">
-              ★ {myScore} {myScore === 1 ? 'pt' : 'pts'}
-            </span>
-            <span className="text-white text-[18px]">
-              {currentDeviceName}
-            </span>
-          </div>
+          <span className="text-white text-[18px]">
+            {currentDeviceName}
+          </span>
         </div>
 
         {/* Main Winner Showcase */}
@@ -164,17 +161,12 @@ export const MobilePlayerController: React.FC = () => {
             </p>
           </div>
 
-          <div className="mt-4 flex items-center justify-center gap-4 text-orange-400 font-extrabold text-[20px]">
-            {winnerNotice?.winner?.timeTakenMs && (
-              <div className="flex items-center gap-1.5 text-neutral-300 font-bold text-[17px]">
-                <Zap className="w-5 h-5 text-orange-500 fill-orange-500" />
-                <span>{(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s</span>
-              </div>
-            )}
-            <div className="px-3 py-1 rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[17px] font-black">
-              Score: {myScore} {myScore === 1 ? 'Point' : 'Points'}
+          {winnerNotice?.winner?.timeTakenMs && (
+            <div className="mt-4 flex items-center justify-center gap-1.5 text-neutral-300 font-bold text-[18px]">
+              <Zap className="w-5 h-5 text-orange-500 fill-orange-500" />
+              <span>{(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s</span>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="z-10 w-full text-center">
@@ -223,12 +215,9 @@ export const MobilePlayerController: React.FC = () => {
           )}
         </div>
 
-        {/* Player Score & Mode Indicator */}
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[13px] font-black">
-            ★ {myScore} {myScore === 1 ? 'pt' : 'pts'}
-          </span>
-          <span className="text-[13px] font-extrabold text-neutral-400 hidden xs:inline">
+        {/* Mode Indicator */}
+        <div className="flex items-center gap-2.5">
+          <span className="text-[14px] font-extrabold text-neutral-400">
             {modeInfo.name}
           </span>
           <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-orange-500' : 'bg-red-500'}`} />
@@ -287,7 +276,7 @@ export const MobilePlayerController: React.FC = () => {
         {/* ACTIVE ROUND */}
         {roomState?.state === 'ACTIVE_ROUND' && (
           <div className="space-y-4">
-            {/* EMOJI GUESS QUESTION */}
+            {/* EMOJI GUESS QUESTION (Quiz question emojis) */}
             {isEmojiGuess && roomState.currentQuestion?.emojis && (
               <div className="text-center py-2">
                 <div className="text-6xl py-2 tracking-widest select-none drop-shadow-md">
@@ -368,37 +357,30 @@ export const MobilePlayerController: React.FC = () => {
 
         {/* ROUND OVER / OTHER PLAYERS VIEW */}
         {roomState?.state === 'ROUND_OVER' && !isWinner && (
-          <div className="text-center space-y-3.5 py-4">
+          <div className="text-center space-y-3 py-4">
             <Trophy className="w-12 h-12 text-orange-500/60 mx-auto" />
             <h3 className="text-[24px] font-extrabold text-white">Round Over!</h3>
             {winnerNotice?.winner && (
-              <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3 space-y-1">
-                <p className="text-[17px] text-orange-400 font-bold">
+              <div className="space-y-1">
+                <p className="text-[20px] text-orange-400 font-bold">
                   Winner: {winnerNotice.winner.deviceName}
                 </p>
-                <p className="text-[13px] text-neutral-400 font-medium">
-                  Solved in {(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s • Total Score: {winnerNotice.winner.score || 1} pts
+                <p className="text-[15px] text-neutral-400 font-medium">
+                  Solved in {(winnerNotice.winner.timeTakenMs / 1000).toFixed(2)}s
                 </p>
               </div>
             )}
             {winnerNotice?.question?.displayAnswer && (
-              <p className="text-[16px] text-neutral-300">
+              <p className="text-[17px] text-neutral-300 pt-1">
                 Answer: <strong className="text-white font-bold">{winnerNotice.question.displayAnswer}</strong>
               </p>
             )}
 
-            {/* My Score summary & Standings */}
-            <div className="pt-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-300 text-[14px] font-bold">
-                <span>Your Score: <strong>{myScore} pts</strong></span>
-                {myRank && <span>• Rank #{myRank}</span>}
-              </div>
-            </div>
-
-            <p className="text-[14px] text-neutral-400 pt-1">Look at Big Screen for next question...</p>
+            <p className="text-[14px] text-neutral-400 pt-3">Look at Big Screen for next question...</p>
           </div>
         )}
       </main>
     </div>
   );
 };
+

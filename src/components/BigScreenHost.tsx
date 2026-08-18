@@ -10,6 +10,8 @@ import {
   Loader2,
   Wind,
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { sounds } from '../utils/soundEffects';
 import { useGameSocket } from '../hooks/useGameSocket';
 import { StyledQRCode } from './StyledQRCode';
 import { WordFlashStage } from './WordFlashStage';
@@ -58,6 +60,40 @@ export const BigScreenHost: React.FC = () => {
 
   const activeCount = roomState?.activePlayerCount || 0;
   const phoneText = activeCount === 1 ? '1 Phone' : `${activeCount} Phones`;
+
+  // Exactly-once trigger for round-end confetti burst and brief chime on the big screen
+  const roundEndTriggeredRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (roomState?.state === 'ROUND_OVER') {
+      const qId = roomState?.currentQuestion?.id || roomState?.lastResult?.question?.id || String(roomState?.currentQuestionIndex ?? 'q');
+      const winnerId = winnerNotice?.winner?.id || roomState?.lastResult?.winner?.id || 'nobody';
+      const roundKey = `${roomState?.currentQuestionIndex}_${qId}_${winnerId}`;
+
+      if (roundEndTriggeredRef.current !== roundKey) {
+        roundEndTriggeredRef.current = roundKey;
+
+        // 1. Confetti burst: strictly once per round end
+        confetti({
+          particleCount: 160,
+          spread: 110,
+          origin: { y: 0.5 },
+          colors: ['#FF6B00', '#FFA500', '#FFFFFF', '#F97316', '#38BDF8', '#34D399'],
+        });
+
+        // 2. Brief chime: strictly once per round end
+        sounds.playRoundEndChime();
+      }
+    } else {
+      roundEndTriggeredRef.current = null;
+    }
+  }, [
+    roomState?.state,
+    roomState?.currentQuestionIndex,
+    roomState?.currentQuestion?.id,
+    roomState?.lastResult,
+    winnerNotice,
+  ]);
 
   const [isReturningHome, setIsReturningHome] = useState<boolean>(false);
 

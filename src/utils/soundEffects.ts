@@ -17,6 +17,39 @@ class SoundEngine {
     }
   }
 
+  // Play a brief, pleasant bell chime when a round ends
+  playRoundEndChime() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const notes = [
+      { freq: 659.25, time: 0, duration: 0.45 },     // E5
+      { freq: 987.77, time: 0.08, duration: 0.55 },   // B5
+      { freq: 1318.51, time: 0.16, duration: 0.65 },  // E6
+    ];
+
+    notes.forEach(({ freq, time, duration }) => {
+      if (!this.ctx) return;
+      const noteTime = now + time;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, noteTime);
+
+      gain.gain.setValueAtTime(0.18, noteTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteTime + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(noteTime);
+      osc.stop(noteTime + duration);
+    });
+  }
+
   // Play a chime when Host taps READY
   playReadyChime() {
     if (!this.enabled) return;

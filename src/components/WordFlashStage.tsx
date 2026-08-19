@@ -93,10 +93,10 @@ export const WordFlashStage: React.FC<WordFlashStageProps> = ({
               return (
                 <motion.div
                   key={ev.id}
-                  initial={{ scale: 0.2, opacity: 0, y: 15 }}
-                  animate={{ scale: [0.8, 1.25, 1.15], opacity: 1, y: 0 }}
-                  exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.2 } }}
-                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1.1, opacity: 1 }}
+                  exit={{ scale: 0.7, opacity: 0, transition: { duration: 0.08 } }}
+                  transition={{ duration: 0.12, ease: 'easeOut' }}
                   style={{
                     position: 'absolute',
                     left: `${ev.x}%`,

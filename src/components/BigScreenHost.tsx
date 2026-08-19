@@ -324,27 +324,45 @@ export const BigScreenHost: React.FC = () => {
       {/* 2. DEDICATED MODES SCREEN (When Skip is clicked or mode menu is opened) */}
       {!isReturningHome && isModeSelect && (
         <div className="z-10 w-full h-full flex flex-col justify-between items-center text-center">
-          {/* Top Indicator Bar with Phones Connected centered in the middle */}
-          <div className="w-full flex items-center justify-between px-4">
-            <div className="w-1/3" />
+          {/* Top Indicator Bar with centered Connected Phones Indicator */}
+          <div className="w-full grid grid-cols-3 items-center px-4 pb-2 border-b border-neutral-900">
+            {/* Catchy ADEPT Brand Title */}
+            <div className="flex items-center gap-[0.8vw] select-none justify-self-start">
+              <Wind className="w-[3.2vmin] h-[3.2vmin] min-w-[22px] min-h-[22px] text-orange-500 stroke-[2.5]" />
+              <span className="font-black text-[clamp(20px,2.5vmin,28px)] tracking-[0.18em] text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-orange-500 uppercase">
+                ADEPT
+              </span>
+            </div>
 
-            {/* Connected Phones Indicator */}
-            <div className="w-1/3 flex items-center justify-center gap-[0.8vw] text-white font-bold text-[clamp(18px,2.2vmin,24px)]">
+            {/* Connected Phones Indicator (Centered perfectly across the screen) */}
+            <div className="flex items-center justify-center gap-[0.8vw] text-white font-bold text-[clamp(18px,2.2vmin,24px)] justify-self-center">
               <Smartphone className="w-[2.6vmin] h-[2.6vmin] min-w-[18px] min-h-[18px] text-orange-500 animate-pulse" />
               <span className="text-orange-500 font-extrabold">{phoneText}</span>
               <span className="text-neutral-400">Connected</span>
             </div>
 
-            <div className="w-1/3" />
+            {/* Right spacer for balanced 3-column symmetry */}
+            <div className="justify-self-end" />
           </div>
 
-          {/* Center Mode Selection */}
-          <div className="my-auto flex flex-col items-center justify-center text-center space-y-6 w-full max-w-4xl">
-            <div className="space-y-4 flex flex-col items-center w-full">
-              <span className="text-neutral-400 font-extrabold text-[clamp(16px,2vmin,22px)] uppercase tracking-widest">
+          {/* Center Column: Big QR Code above Game Mode Selection */}
+          <div className="flex-1 w-full max-w-4xl flex flex-col items-center justify-center gap-[2vh] min-h-0 py-2">
+            {/* Big QR Code */}
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.3 }}
+              className="flex flex-col items-center justify-center cursor-pointer"
+            >
+              <StyledQRCode url={playerUrl} size={qrSize} />
+            </motion.div>
+
+            {/* Mode Selection Pills */}
+            <div className="flex flex-col items-center space-y-2.5 w-full">
+              <span className="text-neutral-400 font-extrabold text-[clamp(14px,1.8vmin,18px)] uppercase tracking-widest">
                 SELECT GAME MODE
               </span>
-              <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-2xl">
                 {GAME_MODES.map((mode) => {
                   const isSelected = currentMode === mode.id;
                   return (
@@ -353,7 +371,7 @@ export const BigScreenHost: React.FC = () => {
                       type="button"
                       onClick={() => setGameMode(mode.id)}
                       id={`mode-select-btn-${mode.id.toLowerCase()}`}
-                      className={`px-5 py-2.5 rounded-xl font-extrabold text-[clamp(15px,1.8vmin,18px)] transition-all cursor-pointer ${
+                      className={`px-4 py-2 rounded-xl font-extrabold text-[clamp(14px,1.6vmin,17px)] transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-orange-500 text-black shadow-[0_0_25px_rgba(249,115,22,0.6)] scale-105'
                           : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800'
@@ -368,20 +386,20 @@ export const BigScreenHost: React.FC = () => {
           </div>
 
           {/* Action Button: Big button of Start Round */}
-          <div className="w-full max-w-[clamp(290px,36vw,560px)] flex flex-col items-center justify-center gap-1.5 pb-2">
+          <div className="w-full max-w-[clamp(280px,34vw,520px)] flex flex-col items-center justify-center gap-1.5 pb-2">
             <button
               type="button"
               onClick={activeCount > 0 ? sendHostReady : undefined}
               disabled={activeCount === 0}
               id="start-mode-round-button"
-              className={`w-full font-extrabold text-[clamp(22px,2.7vmin,34px)] py-[1.8vh] px-[2.5vw] rounded-[2.4vmin] transition-all flex items-center justify-center gap-[1vw] uppercase tracking-wider ${
+              className={`w-full font-extrabold text-[clamp(20px,2.5vmin,30px)] py-[1.6vh] px-[2.2vw] rounded-[2.2vmin] transition-all flex items-center justify-center gap-[1vw] uppercase tracking-wider ${
                 activeCount > 0
                   ? 'bg-orange-500 hover:bg-orange-400 active:scale-95 text-black shadow-[0_0_40px_rgba(249,115,22,0.5)] cursor-pointer'
                   : 'bg-neutral-800 text-neutral-500 cursor-not-allowed opacity-60 shadow-none'
               }`}
             >
               <Play
-                className={`w-[3vmin] h-[3vmin] min-w-[22px] min-h-[22px] ${
+                className={`w-[2.8vmin] h-[2.8vmin] min-w-[20px] min-h-[20px] ${
                   activeCount > 0 ? 'fill-black text-black' : 'fill-neutral-500 text-neutral-500'
                 }`}
               />
@@ -449,7 +467,7 @@ export const BigScreenHost: React.FC = () => {
                 </span>
 
                 <p className="text-white text-[clamp(22px,3.4vmin,36px)] font-extrabold uppercase tracking-widest mt-1">
-                  Get Ready on Your Phones!
+                  GET YOUR FINGERS READY ON YOUR PHONES!
                 </p>
               </div>
             </>
@@ -485,7 +503,7 @@ export const BigScreenHost: React.FC = () => {
                 {roomState.currentQuestion.emojis}
               </span>
               <h2 className="text-[clamp(28px,4.5vmin,46px)] font-black text-white leading-tight">
-                Guess the Biblical event from the emojis above!
+                Guess the Biblical character referenced from the emojis above!
               </h2>
             </div>
           )}

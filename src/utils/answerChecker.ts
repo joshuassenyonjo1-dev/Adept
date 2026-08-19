@@ -1,55 +1,78 @@
-const DIGIT_TO_WORD: Record<string, string> = {
-  '0': 'zero',
-  '1': 'one',
-  '2': 'two',
-  '3': 'three',
-  '4': 'four',
-  '5': 'five',
-  '6': 'six',
-  '7': 'seven',
-  '8': 'eight',
-  '9': 'nine',
-  '10': 'ten',
-  '11': 'eleven',
-  '12': 'twelve',
-  '13': 'thirteen',
-  '14': 'fourteen',
-  '15': 'fifteen',
-  '16': 'sixteen',
-  '17': 'seventeen',
-  '18': 'eighteen',
-  '19': 'nineteen',
-  '20': 'twenty',
-  '30': 'thirty',
-  '40': 'forty',
-  '50': 'fifty',
-  '70': 'seventy',
-  '100': 'hundred',
-  '300': 'three hundred',
-  '1000': 'thousand',
-};
-
-const WORD_TO_DIGIT: Record<string, string> = Object.entries(DIGIT_TO_WORD).reduce(
-  (acc, [d, w]) => {
-    acc[w] = d;
-    return acc;
-  },
-  {} as Record<string, string>
-);
+const NUMBER_WORD_MAP: [RegExp, string][] = [
+  [/\bfive thousand\b/gi, '5000'],
+  [/\bfour thousand\b/gi, '4000'],
+  [/\bthree thousand\b/gi, '3000'],
+  [/\btwo thousand\b/gi, '2000'],
+  [/\bone thousand\b/gi, '1000'],
+  [/\bthousand\b/gi, '1000'],
+  [/\bfive hundred\b/gi, '500'],
+  [/\bthree hundred\b/gi, '300'],
+  [/\btwo hundred\b/gi, '200'],
+  [/\bone hundred\b/gi, '100'],
+  [/\bhundred\b/gi, '100'],
+  [/\bseventy\b/gi, '70'],
+  [/\bfifty\b/gi, '50'],
+  [/\bforty\b/gi, '40'],
+  [/\bthirty\b/gi, '30'],
+  [/\btwenty\b/gi, '20'],
+  [/\bnineteen\b/gi, '19'],
+  [/\beighteen\b/gi, '18'],
+  [/\bseventeen\b/gi, '17'],
+  [/\bsixteen\b/gi, '16'],
+  [/\bfifteen\b/gi, '15'],
+  [/\bfourteen\b/gi, '14'],
+  [/\bthirteen\b/gi, '13'],
+  [/\btwelve\b/gi, '12'],
+  [/\beleven\b/gi, '11'],
+  [/\bten\b/gi, '10'],
+  [/\bnine\b/gi, '9'],
+  [/\beight\b/gi, '8'],
+  [/\bseven\b/gi, '7'],
+  [/\bsix\b/gi, '6'],
+  [/\bfive\b/gi, '5'],
+  [/\bfour\b/gi, '4'],
+  [/\bthree\b/gi, '3'],
+  [/\btwo\b/gi, '2'],
+  [/\bone\b/gi, '1'],
+  [/\bzero\b/gi, '0'],
+  [/\b1st\b/gi, 'first'],
+  [/\b2nd\b/gi, 'second'],
+  [/\b3rd\b/gi, 'third'],
+  [/\b4th\b/gi, 'fourth'],
+  [/\b5th\b/gi, 'fifth'],
+  [/\b6th\b/gi, 'sixth'],
+  [/\b7th\b/gi, 'seventh'],
+  [/\b8th\b/gi, 'eighth'],
+  [/\b9th\b/gi, 'ninth'],
+  [/\b10th\b/gi, 'tenth'],
+];
 
 /**
- * Clean and normalize a string for answer checking:
- * Lowercases, trims, removes punctuation, accents, and common filler words (a, an, the, king, saint, prophet).
+ * Clean, normalize, and canonicalize a string for answer checking:
+ * 1. Lowercases and removes accents/diacritics
+ * 2. Normalizes numbers (e.g. "5,000" -> "5000", "five thousand" -> "5000", "six" -> "6")
+ * 3. Removes punctuation
+ * 4. Strips extraneous leading/trailing articles (a, an, the, book of, mount, st)
+ * 5. Normalizes whitespace
  */
 export function normalizeAnswer(str: string): string {
   if (!str) return '';
-  return str
+
+  let normalized = str
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '') // remove diacritics / accents
     .replace(/&/g, ' and ')           // replace & with and
+    .replace(/(\d),(\d)/g, '$1$2');   // remove commas in numbers (e.g., 5,000 -> 5000)
+
+  // Canonicalize spelled-out number words to digits for unified comparison
+  for (const [pattern, replacement] of NUMBER_WORD_MAP) {
+    normalized = normalized.replace(pattern, replacement);
+  }
+
+  return normalized
     .replace(/[^\w\s]/gi, '')        // remove punctuation
-    .replace(/\b(the|a|an|king|saint|prophet|apostle|book of|mount|st)\b/gi, '') // remove common prefixes/articles
+    .replace(/\b(the|a|an|book of|mount|st)\b/gi, '') // remove common filler prefixes/articles
     .replace(/\s+/g, ' ')            // normalize whitespace
     .trim();
 }
@@ -87,43 +110,53 @@ function levenshteinDistance(a: string, b: string): number {
 
 /**
  * Checks if a player's answer matches any of the accepted answers for a question.
+ * Enforces strict answer completion so single words (e.g., "son" for "the prodigal son",
+ * or "5000" for "feeding the 5000") do NOT get falsely marked correct.
  */
 export function checkAnswer(userInput: string, acceptedAnswers: string[]): boolean {
+  if (!userInput || !acceptedAnswers || acceptedAnswers.length === 0) return false;
+
   const normInput = normalizeAnswer(userInput);
   if (!normInput) return false;
 
-  // Check digit conversion
-  const inputAsWord = DIGIT_TO_WORD[normInput] || '';
-  const inputAsDigit = WORD_TO_DIGIT[normInput] || '';
+  const inputWords = normInput.split(' ').filter(Boolean);
 
   for (const accepted of acceptedAnswers) {
     const normAccepted = normalizeAnswer(accepted);
-    
-    // Direct match
+    if (!normAccepted) continue;
+
+    const acceptedWords = normAccepted.split(' ').filter(Boolean);
+
+    // 1. Exact Match after canonical normalization
     if (normInput === normAccepted) {
       return true;
     }
 
-    // Direct number equivalence (e.g. "6" vs "six", "7 times" vs "7")
-    if (inputAsWord && inputAsWord === normAccepted) return true;
-    if (inputAsDigit && inputAsDigit === normAccepted) return true;
-
-    // Substring match if string is long enough (e.g. "Jesus Christ" vs "Jesus", "6 times" vs "6")
-    if (normAccepted.length >= 3 && normInput.length >= 3) {
-      if (
-        normInput === normAccepted ||
-        normAccepted.split(' ').includes(normInput) ||
-        normInput.split(' ').includes(normAccepted)
-      ) {
-        return true;
-      }
+    // 2. Full-Phrase Inclusion:
+    // If the user typed a conversational wrapper (e.g. "story of the prodigal son" containing "prodigal son"),
+    // allow match ONLY if the user's input contains the COMPLETE accepted phrase.
+    // (Never allow the reverse where accepted contains input with missing key words!)
+    if (acceptedWords.length >= 2 && normInput.includes(normAccepted)) {
+      return true;
     }
 
-    // Levenshtein distance for typos (allow 1 edit for 4-7 chars, 2 edits for 8+ chars)
-    if (normAccepted.length >= 4) {
+    // 3. Typo Tolerance with Levenshtein Distance
+    // Only applied when word count is identical or off by at most 1, and character lengths are close.
+    // Strictly blocks short single-word shortcuts from matching multi-word targets.
+    const lengthDiff = Math.abs(normInput.length - normAccepted.length);
+    const maxAllowedLenDiff = normAccepted.length >= 10 ? 2 : 1;
+
+    if (
+      normAccepted.length >= 4 &&
+      normInput.length >= 4 &&
+      lengthDiff <= maxAllowedLenDiff &&
+      Math.abs(inputWords.length - acceptedWords.length) <= 1
+    ) {
       const distance = levenshteinDistance(normInput, normAccepted);
-      const allowedMaxDistance = normAccepted.length >= 8 ? 2 : 1;
-      if (distance <= allowedMaxDistance) {
+      const maxAllowedDistance = normAccepted.length >= 10 ? 2 : 1;
+      const errorRatio = distance / Math.max(normInput.length, normAccepted.length);
+
+      if (distance <= maxAllowedDistance && errorRatio <= 0.22) {
         return true;
       }
     }

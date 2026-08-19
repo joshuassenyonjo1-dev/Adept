@@ -42,7 +42,7 @@ export const GAME_MODES: ModeInfo[] = [
     shortName: 'Emoji Guess',
     icon: '',
     badge: 'Emoji Guess',
-    description: 'Decipher famous Bible stories, miracles, and figures from emoji clues.',
+    description: 'Decipher famous Biblical characters and figures from emoji clues.',
     color: '#38BDF8',
     pillBg: 'bg-sky-500/20 text-sky-400 border-sky-500/40'
   },

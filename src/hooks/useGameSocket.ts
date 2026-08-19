@@ -158,7 +158,10 @@ export function useGameSocket({
           }
         }
 
-        if (typeof data.countdown === 'number') {
+        if (data.state === 'COUNTDOWN' && data.countdownEndsAt) {
+          const rem = Math.max(1, Math.ceil((data.countdownEndsAt - Date.now()) / 1000));
+          setCountdown(rem);
+        } else if (typeof data.countdown === 'number') {
           setCountdown(data.countdown);
         } else {
           setCountdown(null);
@@ -205,6 +208,28 @@ export function useGameSocket({
       unsubRoom();
     };
   }, [roomId, isHost]);
+
+  // Real-time Synchronized Countdown Tick (Both Host and Player calculate remaining ms from exact epoch timestamp)
+  useEffect(() => {
+    if (roomState?.state !== 'COUNTDOWN') {
+      return;
+    }
+
+    const endsAt = roomState.countdownEndsAt || (Date.now() + 3000);
+
+    const tick = () => {
+      const remainingMs = endsAt - Date.now();
+      const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
+      setCountdown(remainingSec);
+    };
+
+    tick();
+    const interval = setInterval(tick, 100);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [roomState?.state, roomState?.countdownEndsAt]);
 
   // Players Snapshot Listener with Stale Cleanup & Persistent Score Sync
   useEffect(() => {
@@ -471,35 +496,34 @@ export function useGameSocket({
       undefined
     );
 
+    const countdownDuration = 3000;
+    const countdownEndsAt = Date.now() + countdownDuration;
+
     await setDoc(roomRef, {
       state: 'COUNTDOWN',
       hostReady: true,
       countdown: 3,
+      countdownEndsAt,
+      countdownDurationSeconds: 3,
       currentQuestion: question,
       currentQuestionIndex: nextIndex,
       winnerNotice: null,
       lastResult: null,
     }, { merge: true });
 
-    let count = 3;
     sounds.playTick();
 
-    countdownIntervalRef.current = setInterval(async () => {
-      count--;
-      if (count > 0) {
-        sounds.playTick();
-        await setDoc(roomRef, { countdown: count }, { merge: true });
-      } else {
-        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-        isResolvingWinnerRef.current = false;
-        await setDoc(roomRef, {
-          state: 'ACTIVE_ROUND',
-          questionStartTime: Date.now(),
-          countdown: null,
-          winnerNotice: null,
-        }, { merge: true });
-      }
-    }, 1000);
+    const delay = Math.max(100, countdownEndsAt - Date.now());
+    countdownIntervalRef.current = setTimeout(async () => {
+      isResolvingWinnerRef.current = false;
+      await setDoc(roomRef, {
+        state: 'ACTIVE_ROUND',
+        questionStartTime: Date.now(),
+        countdown: null,
+        countdownEndsAt: null,
+        winnerNotice: null,
+      }, { merge: true });
+    }, delay);
   }, [roomId]);
 
   // Host Action: Next Round
@@ -508,7 +532,8 @@ export function useGameSocket({
       const roomRef = doc(db, 'rooms', roomId);
 
       if (countdownIntervalRef.current) {
-        clearInterval(countdownIntervalRef.current);
+        clearTimeout(countdownIntervalRef.current as any);
+        clearInterval(countdownIntervalRef.current as any);
       }
 
       isResolvingWinnerRef.current = false;
@@ -522,6 +547,7 @@ export function useGameSocket({
         winnerNotice: null,
         lastResult: null,
         countdown: null,
+        countdownEndsAt: null,
       }, { merge: true });
 
       // Clear submissions and answer_results
@@ -548,9 +574,14 @@ export function useGameSocket({
         lastQId
       );
 
+      const countdownDuration = 3000;
+      const countdownEndsAt = Date.now() + countdownDuration;
+
       await setDoc(roomRef, {
         state: 'COUNTDOWN',
         countdown: 3,
+        countdownEndsAt,
+        countdownDurationSeconds: 3,
         category: category || roomData?.category || 'ALL',
         difficulty: difficulty || roomData?.difficulty || 'easy',
         gameMode: modeToUse,
@@ -561,25 +592,19 @@ export function useGameSocket({
         lastResult: null,
       }, { merge: true });
 
-      let count = 3;
       sounds.playTick();
 
-      countdownIntervalRef.current = setInterval(async () => {
-        count--;
-        if (count > 0) {
-          sounds.playTick();
-          await setDoc(roomRef, { countdown: count }, { merge: true });
-        } else {
-          if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
-          isResolvingWinnerRef.current = false;
-          await setDoc(roomRef, {
-            state: 'ACTIVE_ROUND',
-            questionStartTime: Date.now(),
-            countdown: null,
-            winnerNotice: null,
-          }, { merge: true });
-        }
-      }, 1000);
+      const delay = Math.max(100, countdownEndsAt - Date.now());
+      countdownIntervalRef.current = setTimeout(async () => {
+        isResolvingWinnerRef.current = false;
+        await setDoc(roomRef, {
+          state: 'ACTIVE_ROUND',
+          questionStartTime: Date.now(),
+          countdown: null,
+          countdownEndsAt: null,
+          winnerNotice: null,
+        }, { merge: true });
+      }, delay);
     },
     [roomId]
   );

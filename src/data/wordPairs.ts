@@ -78,7 +78,9 @@ const FLASH_COLORS = [
 ];
 
 /**
- * Generate a dynamic Word Count Question with 10-second flash animations.
+ * Generate a dynamic Word Count Question with 10-second rapid flash animations.
+ * Target count range: 0 to 17.
+ * Constant fast frequency with no slow start or slow ending.
  */
 export function generateWordCountQuestion(pairIndex?: number): TriviaQuestion {
   const pIndex = pairIndex !== undefined && pairIndex >= 0 && pairIndex < BIBLICAL_WORD_PAIRS.length
@@ -92,45 +94,44 @@ export function generateWordCountQuestion(pairIndex?: number): TriviaQuestion {
   const targetWord = targetIsA ? pair.wordA : pair.wordB;
   const distractorWord = targetIsA ? pair.wordB : pair.wordA;
 
-  // Randomize counts: target count between 3 and 10, distractor between 3 and 10 (ensure distinct counts)
-  const targetCount = Math.floor(Math.random() * 8) + 3; // 3 to 10
-  let distractorCount = Math.floor(Math.random() * 8) + 3;
-  while (distractorCount === targetCount) {
-    distractorCount = Math.floor(Math.random() * 8) + 3;
-  }
+  // Uniform target count between 0 and 17 (inclusive)
+  const targetCount = Math.floor(Math.random() * 18); // 0 to 17
+
+  // Distractor count keeps constant fast visual motion across the 10 seconds
+  const distractorCount = Math.floor(Math.random() * 9) + 12; // 12 to 20 distractors
 
   const totalEvents = targetCount + distractorCount;
   const totalDurationSeconds = 10;
-  const totalDurationMs = 10000;
 
   // Create event list
   const rawEvents: Array<{ word: string; isTarget: boolean }> = [];
   for (let i = 0; i < targetCount; i++) rawEvents.push({ word: targetWord, isTarget: true });
   for (let i = 0; i < distractorCount; i++) rawEvents.push({ word: distractorWord, isTarget: false });
 
-  // Shuffle events order
+  // Uniformly shuffle events order
   for (let i = rawEvents.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [rawEvents[i], rawEvents[j]] = [rawEvents[j], rawEvents[i]];
   }
 
-  // Assign time slots and positions
+  // Constantly fast, evenly-spaced intervals with zero initial/ending delay
   const events: WordFlashEvent[] = [];
-  const timeStep = 8600 / totalEvents;
+  const activeWindowMs = 9600;
+  const timeStep = activeWindowMs / totalEvents;
 
   rawEvents.forEach((ev, idx) => {
-    // Stagger timestamps across the 10 seconds
-    const baseTime = 400 + idx * timeStep;
-    const jitter = (Math.random() - 0.5) * (timeStep * 0.4);
-    const startMs = Math.max(200, Math.min(8800, Math.floor(baseTime + jitter)));
-    const durationMs = Math.floor(950 + Math.random() * 350); // 950ms - 1300ms
+    // Constant high frequency from 100ms up to 9700ms
+    const baseTime = 100 + idx * timeStep;
+    const jitter = (Math.random() - 0.5) * (timeStep * 0.35);
+    const startMs = Math.max(50, Math.min(9600, Math.floor(baseTime + jitter)));
+    const durationMs = Math.floor(450 + Math.random() * 220); // Fast snappy 450ms - 670ms flash
 
-    // Random non-overlapping-ish positions on screen (percentages: 12% to 80% X, 15% to 75% Y)
-    const x = Math.floor(12 + Math.random() * 70);
-    const y = Math.floor(18 + Math.random() * 60);
+    // Random well-spaced positions across screen (15% to 85% X, 20% to 80% Y)
+    const x = Math.floor(15 + Math.random() * 70);
+    const y = Math.floor(20 + Math.random() * 60);
 
     const color = FLASH_COLORS[Math.floor(Math.random() * FLASH_COLORS.length)];
-    const size = Math.floor(32 + Math.random() * 24); // 32px to 56px equivalent
+    const size = Math.floor(34 + Math.random() * 22);
 
     events.push({
       id: `ev-${idx}-${Math.random().toString(36).substring(2, 6)}`,
@@ -148,15 +149,34 @@ export function generateWordCountQuestion(pairIndex?: number): TriviaQuestion {
   events.sort((a, b) => a.startMs - b.startMs);
 
   const wordNumber = NUMBER_WORDS[targetCount] || '';
-  const acceptedAnswers = [
-    targetCount.toString(),
-    wordNumber,
-    `${targetCount} times`,
-    `${wordNumber} times`,
-    `${targetCount}x`,
-    `${targetWord.toLowerCase()} ${targetCount}`,
-    `${targetWord.toLowerCase()} ${wordNumber}`
-  ].filter(Boolean);
+  const acceptedAnswers: string[] = [];
+
+  if (targetCount === 0) {
+    acceptedAnswers.push(
+      '0',
+      'zero',
+      'none',
+      '0 times',
+      'zero times',
+      '0x',
+      'no',
+      'never',
+      'nothing',
+      `${targetWord.toLowerCase()} 0`,
+      `${targetWord.toLowerCase()} zero`
+    );
+  } else {
+    acceptedAnswers.push(
+      targetCount.toString(),
+      wordNumber,
+      `${targetCount} times`,
+      `${wordNumber} times`,
+      `${targetCount}x`,
+      `${wordNumber}x`,
+      `${targetWord.toLowerCase()} ${targetCount}`,
+      `${targetWord.toLowerCase()} ${wordNumber}`
+    );
+  }
 
   const flashData: WordFlashData = {
     targetWord,
@@ -167,15 +187,19 @@ export function generateWordCountQuestion(pairIndex?: number): TriviaQuestion {
     durationSeconds: totalDurationSeconds
   };
 
+  const displayAnswer = targetCount === 0 ? '0 times (None)' : `${targetCount} ${targetCount === 1 ? 'time' : 'times'}`;
+
   return {
-    id: `wc-${pIndex}-${Date.now().toString(36)}`,
+    id: `wc-${pIndex}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
     question: `How many times did the word '${targetWord}' appear?`,
-    displayAnswer: `${targetCount} times`,
-    acceptedAnswers,
+    displayAnswer,
+    acceptedAnswers: acceptedAnswers.filter(Boolean),
     category: 'People of the Bible',
     difficulty: 'medium',
     verse: pair.hint,
-    explanation: `"${targetWord}" appeared ${targetCount} times and "${distractorWord}" appeared ${distractorCount} times.`,
+    explanation: targetCount === 0 
+      ? `"${targetWord}" did not appear at all (0 times). "${distractorWord}" appeared ${distractorCount} times.`
+      : `"${targetWord}" appeared ${targetCount} ${targetCount === 1 ? 'time' : 'times'} and "${distractorWord}" appeared ${distractorCount} times.`,
     mode: 'WORD_COUNT',
     wordFlashData: flashData
   };

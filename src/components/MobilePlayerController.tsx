@@ -39,12 +39,29 @@ export const MobilePlayerController: React.FC = () => {
     setDeviceNameInput(currentDeviceName);
   }, [currentDeviceName]);
 
-  // STRICT INPUT / KEYBOARD RESET:
-  // Automatically clear unfinished typed text on ANY state change, countdown, or new round
+  const prevQuestionIdRef = useRef<string | undefined>(undefined);
+
+  // Clear typed text ONLY when:
+  // 1. A new question starts (question ID or index changes)
+  // 2. State changes to a non-playing state (LOBBY, MODE_SELECT, ROUND_OVER, LOADING_NEXT_ROUND)
+  // Text typed during COUNTDOWN is carefully PRESERVED when transitioning into ACTIVE_ROUND.
   useEffect(() => {
-    setTypedAnswer('');
-    if (inputRef.current) {
-      inputRef.current.value = '';
+    const currentQId = roomState?.currentQuestion?.id || (roomState?.currentQuestionIndex !== undefined ? String(roomState.currentQuestionIndex) : undefined);
+    const isNewQuestion = currentQId !== undefined && currentQId !== prevQuestionIdRef.current;
+    const isNonTypingState =
+      roomState?.state === 'LOBBY' ||
+      roomState?.state === 'MODE_SELECT' ||
+      roomState?.state === 'ROUND_OVER' ||
+      roomState?.state === 'LOADING_NEXT_ROUND';
+
+    if (isNewQuestion || isNonTypingState) {
+      setTypedAnswer('');
+      if (inputRef.current) {
+        inputRef.current.value = '';
+      }
+      if (currentQId !== undefined) {
+        prevQuestionIdRef.current = currentQId;
+      }
     }
   }, [
     roomState?.state,
@@ -52,18 +69,27 @@ export const MobilePlayerController: React.FC = () => {
     roomState?.currentQuestion?.id,
   ]);
 
-  // Auto focus answer input when round activates
-  useEffect(() => {
-    if (roomState?.state === 'ACTIVE_ROUND') {
-      setTypedAnswer('');
-      if (inputRef.current) {
-        inputRef.current.value = '';
-      }
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
+  // Strict auto-focus helper that works across iOS Safari & Android
+  const triggerFocus = () => {
+    if (inputRef.current) {
+      inputRef.current.focus();
     }
-  }, [roomState?.state, roomState?.currentQuestionIndex]);
+  };
+
+  // Auto focus answer input when countdown starts or round activates, or after incorrect submission
+  useEffect(() => {
+    if (roomState?.state === 'COUNTDOWN' || roomState?.state === 'ACTIVE_ROUND') {
+      triggerFocus();
+      const t1 = setTimeout(triggerFocus, 30);
+      const t2 = setTimeout(triggerFocus, 150);
+      const t3 = setTimeout(triggerFocus, 350);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        clearTimeout(t3);
+      };
+    }
+  }, [roomState?.state, roomState?.currentQuestionIndex, roomState?.currentQuestion?.id, lastAnswerStatus]);
 
   // Check if current phone is the winner for the currently active/just finished round
   const isWinner = roomState?.state === 'ROUND_OVER' && winnerNotice?.winner?.id === myPlayerId;
@@ -101,7 +127,7 @@ export const MobilePlayerController: React.FC = () => {
   const handleSubmitAnswer = (e?: React.FormEvent, customValue?: string) => {
     if (e) e.preventDefault();
     const val = customValue !== undefined ? customValue : typedAnswer;
-    if (!val.trim() || roomState?.state !== 'ACTIVE_ROUND' || isSubmitting) return;
+    if (!val.trim() || (roomState?.state !== 'ACTIVE_ROUND' && roomState?.state !== 'COUNTDOWN') || isSubmitting) return;
 
     setIsSubmitting(true);
     submitAnswer(val.trim());
@@ -244,24 +270,6 @@ export const MobilePlayerController: React.FC = () => {
           </div>
         )}
 
-        {/* COUNTDOWN */}
-        {roomState?.state === 'COUNTDOWN' && (
-          <div className="text-center py-6">
-            <motion.div
-              key={countdown}
-              initial={{ scale: 0.5, opacity: 0 }}
-              animate={{ scale: 1.25, opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              className="text-[100px] font-black text-orange-500 drop-shadow-[0_0_40px_rgba(249,115,22,0.8)] leading-none"
-            >
-              {countdown}
-            </motion.div>
-            <p className="text-[18px] text-neutral-300 font-bold uppercase tracking-widest mt-6">
-              Get Ready To Answer!
-            </p>
-          </div>
-        )}
-
         {/* LOBBY / WAITING */}
         {roomState?.state === 'LOBBY' && (
           <div className="text-center py-6 space-y-4">
@@ -273,57 +281,25 @@ export const MobilePlayerController: React.FC = () => {
           </div>
         )}
 
-        {/* ACTIVE ROUND */}
-        {roomState?.state === 'ACTIVE_ROUND' && (
+        {/* COUNTDOWN & ACTIVE ROUND - Phone acts as answering controller (Question is exclusively on Big Screen) */}
+        {(roomState?.state === 'COUNTDOWN' || roomState?.state === 'ACTIVE_ROUND') && (
           <div className="space-y-4">
-            {/* EMOJI GUESS QUESTION (Quiz question emojis) */}
-            {isEmojiGuess && roomState.currentQuestion?.emojis && (
-              <div className="text-center py-2">
-                <div className="text-6xl py-2 tracking-widest select-none drop-shadow-md">
-                  {roomState.currentQuestion.emojis}
-                </div>
-              </div>
-            )}
-
-            {/* WORD COUNT QUESTION */}
-            {isWordCount && (
-              <div className="text-center py-2 space-y-1.5">
-                <h3 className="text-[22px] font-extrabold text-white leading-tight">
-                  Count on the Big Screen!
-                </h3>
-                <p className="text-[15px] text-neutral-400 font-medium">
-                  Watch the big screen, then enter the count below.
-                </p>
-              </div>
-            )}
-
-            {/* FILL IN THE BLANKS QUESTION */}
-            {isFillInTheBlanks && (
-              <div className="text-center py-2 space-y-2">
-                <h3 className="text-[21px] font-extrabold text-white leading-snug">
-                  "{roomState.currentQuestion?.question}"
-                </h3>
-              </div>
-            )}
-
-            {/* STANDARD TRIVIA QUESTION */}
-            {!isEmojiGuess && !isWordCount && !isFillInTheBlanks && (
-              <div className="text-center py-2">
-                <h3 className="text-[23px] font-extrabold text-white leading-snug">
-                  {roomState.currentQuestion?.question}
-                </h3>
-              </div>
-            )}
-
             {/* Answer Typing Form */}
             <form onSubmit={handleSubmitAnswer} className="space-y-3" id="mobile-answer-form">
               <input
                 ref={inputRef}
-                type={isWordCount ? 'number' : 'text'}
+                type="text"
+                inputMode={isWordCount ? 'numeric' : 'text'}
+                pattern={isWordCount ? '[0-9]*' : undefined}
+                autoFocus={true}
+                enterKeyHint="send"
+                autoCapitalize={isWordCount ? 'none' : 'sentences'}
+                autoCorrect="off"
+                spellCheck="false"
                 id="mobile-answer-input"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder="Enter answer..."
+                placeholder={isWordCount ? 'Enter count...' : 'Enter answer...'}
                 autoComplete="off"
                 className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 text-white text-[20px] font-bold placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner"
               />

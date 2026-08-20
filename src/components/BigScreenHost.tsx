@@ -225,7 +225,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 <span className="text-neutral-400">Connected</span>
               </motion.div>
 
-              {/* Stylized Orange QR Code & Room PIN Display */}
+              {/* Stylized Orange QR Code */}
               <motion.div
                 initial={{ scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -233,10 +233,6 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 className="flex flex-col items-center justify-center my-auto cursor-pointer"
               >
                 <StyledQRCode url={playerUrl} size={qrSize} />
-                <div className="mt-2.5 px-3 py-1 rounded-full bg-neutral-900/90 border border-neutral-800 flex items-center gap-1.5 shadow-sm">
-                  <span className="text-[clamp(11px,1.3vmin,14px)] text-neutral-400 font-semibold uppercase tracking-wider">Room PIN:</span>
-                  <span className="text-[clamp(13px,1.6vmin,17px)] font-black text-orange-400 tracking-widest">{activeRoomCode}</span>
-                </div>
               </motion.div>
 
               {/* Start Round Button */}

@@ -196,6 +196,7 @@ export function useGameSocket({
           category: 'ALL',
           difficulty: 'easy',
           useAiQuestions: false,
+          usedQuestionIds: [],
         };
         setDoc(roomRef, initialRoom).catch(console.error);
       }
@@ -495,29 +496,37 @@ export function useGameSocket({
       clearInterval(countdownIntervalRef.current);
     }
 
-    // Clear old submissions and answer results before starting
-    try {
-      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-      const batch = writeBatch(db);
-      subsSnap.forEach((d) => batch.delete(d.ref));
-      ansSnap.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    } catch (e) {
-      console.error('Error clearing old round artifacts:', e);
-    }
+    // Parallelize cleanups & room read to eliminate loading lag
+    const [roomSnap] = await Promise.all([
+      getDoc(roomRef),
+      // Clean old artifacts in parallel
+      (async () => {
+        try {
+          const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+          const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+          const batch = writeBatch(db);
+          subsSnap.forEach((d) => batch.delete(d.ref));
+          ansSnap.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        } catch (e) {
+          console.error('Error clearing old round artifacts:', e);
+        }
+      })()
+    ]);
 
-    const roomSnap = await getDoc(roomRef);
     const roomData = roomSnap.data() as any;
     const currentMode = roomData?.gameMode || 'TRIVIA';
+    const usedList: string[] = roomData?.usedQuestionIds || [];
 
     const { question, nextIndex } = getQuestionForMode(
       currentMode,
       roomData?.category || 'ALL',
       roomData?.difficulty || 'easy',
-      undefined
+      undefined,
+      usedList
     );
 
+    const updatedUsedIds = [...usedList, question.id];
     const countdownDuration = 3000;
     const countdownEndsAt = Date.now() + countdownDuration;
 
@@ -529,6 +538,7 @@ export function useGameSocket({
       countdownDurationSeconds: 3,
       currentQuestion: question,
       currentQuestionIndex: nextIndex,
+      usedQuestionIds: updatedUsedIds,
       winnerNotice: null,
       lastResult: null,
     }, { merge: true });
@@ -563,39 +573,37 @@ export function useGameSocket({
       setWinnerNotice(null);
       setLastAnswerStatus(null);
 
-      // Immediately set transition state in Firestore so winner screen doesn't glitch
-      await setDoc(roomRef, {
-        state: 'LOADING_NEXT_ROUND',
-        winnerNotice: null,
-        lastResult: null,
-        countdown: null,
-        countdownEndsAt: null,
-      }, { merge: true });
+      // Immediately fetch room data while clearing old artifacts in parallel (no blocking lag)
+      const [roomSnap] = await Promise.all([
+        getDoc(roomRef),
+        (async () => {
+          try {
+            const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
+            const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
+            const batch = writeBatch(db);
+            subsSnap.forEach((d) => batch.delete(d.ref));
+            answerResultsSnap.forEach((d) => batch.delete(d.ref));
+            await batch.commit();
+          } catch (e) {
+            console.error('Error clearing old round artifacts:', e);
+          }
+        })()
+      ]);
 
-      // Clear submissions and answer_results
-      try {
-        const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-        const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-        const batch = writeBatch(db);
-        subsSnap.forEach((d) => batch.delete(d.ref));
-        answerResultsSnap.forEach((d) => batch.delete(d.ref));
-        await batch.commit();
-      } catch (e) {
-        console.error('Error clearing old round artifacts:', e);
-      }
-
-      const roomSnap = await getDoc(roomRef);
       const roomData = roomSnap.data() as any;
       const lastQId = roomData?.currentQuestion?.id;
       const modeToUse = targetMode || roomData?.gameMode || 'TRIVIA';
+      const usedList: string[] = roomData?.usedQuestionIds || [];
 
       const { question, nextIndex } = getQuestionForMode(
         modeToUse,
         category || roomData?.category || 'ALL',
         difficulty || roomData?.difficulty || 'easy',
-        lastQId
+        lastQId,
+        usedList
       );
 
+      const updatedUsedIds = [...usedList, question.id];
       const countdownDuration = 3000;
       const countdownEndsAt = Date.now() + countdownDuration;
 
@@ -610,6 +618,7 @@ export function useGameSocket({
         useAiQuestions: !!useAiQuestions,
         currentQuestion: question,
         currentQuestionIndex: nextIndex,
+        usedQuestionIds: updatedUsedIds,
         winnerNotice: null,
         lastResult: null,
       }, { merge: true });
@@ -655,6 +664,7 @@ export function useGameSocket({
             players: [],
             leaderboard: [],
             scores: {},
+            usedQuestionIds: [],
           }
         : null
     );
@@ -676,7 +686,7 @@ export function useGameSocket({
       console.error('Error clearing players on reset:', e);
     }
 
-    // 2. Reset room state to 0 players, clear scores, and update currentSessionId to invalidate existing phone connections
+    // 2. Reset room state to 0 players, clear scores, clear used questions, and update currentSessionId
     await setDoc(roomRef, {
       state: 'LOBBY',
       hostReady: false,
@@ -689,6 +699,7 @@ export function useGameSocket({
       players: [],
       leaderboard: [],
       scores: {},
+      usedQuestionIds: [],
       currentSessionId: newSessionId,
     }, { merge: true });
   }, [roomId]);

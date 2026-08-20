@@ -212,13 +212,13 @@ export const FILL_IN_THE_BLANKS_QUESTIONS: TriviaQuestion[] = [
   },
   {
     id: 'fitb-20',
-    question: 'God is our refuge and strength, an ever-present help in ______.',
-    acceptedAnswers: ['trouble', 'troubles'],
-    displayAnswer: 'trouble',
+    question: 'God is our refuge and strength, an ever-present help in times of ______.',
+    acceptedAnswers: ['trouble', 'need', 'distress', 'troubles', 'hardship'],
+    displayAnswer: 'trouble / need / distress',
     category: 'Wisdom & Psalms',
     difficulty: 'easy',
     verse: 'Psalm 46:1',
-    explanation: 'The Psalmist declares that God is our unfailing shield and refuge in times of distress.',
+    explanation: 'The Psalmist declares that God is our unfailing shield and refuge in times of trouble, need, and distress.',
     mode: 'FILL_IN_THE_BLANKS'
   },
   {

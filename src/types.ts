@@ -95,6 +95,7 @@ export interface RoomData {
   category: Category;
   difficulty: Difficulty;
   useAiQuestions: boolean;
+  usedQuestionIds?: string[];
   currentSessionId?: string;
   countdown?: number | null;
   countdownEndsAt?: number | null;

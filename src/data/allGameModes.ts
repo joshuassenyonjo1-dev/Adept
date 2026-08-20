@@ -84,12 +84,14 @@ export function getModeInfo(mode: GameMode = 'TRIVIA'): ModeInfo {
 
 /**
  * Pick the next question based on the selected game mode and parameters.
+ * Strictly avoids repeating any question that has already appeared during this session.
  */
 export function getQuestionForMode(
   mode: GameMode = 'TRIVIA',
   category: string = 'ALL',
   difficulty: string = 'easy',
-  lastQuestionId?: string
+  lastQuestionId?: string,
+  usedQuestionIds: string[] = []
 ): { question: TriviaQuestion; nextIndex: number } {
   let effectiveMode = mode;
 
@@ -98,19 +100,32 @@ export function getQuestionForMode(
     effectiveMode = modes[Math.floor(Math.random() * modes.length)];
   }
 
+  const usedSet = new Set<string>(usedQuestionIds || []);
+  if (lastQuestionId) {
+    usedSet.add(lastQuestionId);
+  }
+
   if (effectiveMode === 'EMOJI_GUESS') {
-    const pool = EMOJI_QUESTIONS.filter(q => q.id !== lastQuestionId);
-    const selected = pool.length > 0
-      ? pool[Math.floor(Math.random() * pool.length)]
-      : EMOJI_QUESTIONS[Math.floor(Math.random() * EMOJI_QUESTIONS.length)];
+    // Exclude all questions already used in this session
+    let pool = EMOJI_QUESTIONS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      // If exhausted all emoji questions, fallback to any except the immediate last one
+      pool = EMOJI_QUESTIONS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = EMOJI_QUESTIONS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
     return { question: { ...selected, mode: 'EMOJI_GUESS' }, nextIndex: 0 };
   }
 
   if (effectiveMode === 'FILL_IN_THE_BLANKS') {
-    const pool = FILL_IN_THE_BLANKS_QUESTIONS.filter(q => q.id !== lastQuestionId);
-    const selected = pool.length > 0
-      ? pool[Math.floor(Math.random() * pool.length)]
-      : FILL_IN_THE_BLANKS_QUESTIONS[Math.floor(Math.random() * FILL_IN_THE_BLANKS_QUESTIONS.length)];
+    // Exclude all questions already used in this session
+    let pool = FILL_IN_THE_BLANKS_QUESTIONS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      // If exhausted, fallback to any except immediate last
+      pool = FILL_IN_THE_BLANKS_QUESTIONS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = FILL_IN_THE_BLANKS_QUESTIONS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
     return { question: { ...selected, mode: 'FILL_IN_THE_BLANKS' }, nextIndex: 0 };
   }
 
@@ -129,13 +144,19 @@ export function getQuestionForMode(
   }
   if (pool.length === 0) pool = BIBLICAL_QUESTION_BANK;
 
-  let chosenIdx = Math.floor(Math.random() * pool.length);
-  if (pool[chosenIdx]?.id === lastQuestionId && pool.length > 1) {
-    chosenIdx = (chosenIdx + 1) % pool.length;
+  // Filter out any question already used in this session
+  let unusedPool = pool.filter(q => !usedSet.has(q.id));
+  if (unusedPool.length === 0) {
+    // If all questions in this category/difficulty were used, reset to pool excluding immediate last
+    unusedPool = pool.filter(q => q.id !== lastQuestionId);
+    if (unusedPool.length === 0) unusedPool = pool;
   }
 
+  const chosenIdx = Math.floor(Math.random() * unusedPool.length);
+  const selectedQuestion = unusedPool[chosenIdx];
+
   return {
-    question: { ...pool[chosenIdx], mode: 'TRIVIA' },
+    question: { ...selectedQuestion, mode: 'TRIVIA' },
     nextIndex: chosenIdx
   };
 }

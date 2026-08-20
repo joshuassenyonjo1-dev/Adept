@@ -36,7 +36,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-3',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '⛰️🔪🐏👴',
+    emojis: '⛰️🔪🐏👴🏻',
     displayAnswer: 'Abraham',
     acceptedAnswers: [
       'abraham',
@@ -51,7 +51,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-4',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '🧥🌈😴',
+    emojis: '🧥🌈😴💭',
     displayAnswer: 'Joseph',
     acceptedAnswers: [
       'joseph',
@@ -140,7 +140,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-10',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '🐦⬛⛰️🔥🌧️',
+    emojis: '☀️🧎🧎🌧️',
     displayAnswer: 'Elijah',
     acceptedAnswers: [
       'elijah',
@@ -233,7 +233,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-16',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '🤧😫🧎❗️',
+    emojis: '😊😈🤧🤒🤢',
     displayAnswer: 'Job',
     acceptedAnswers: [
       'job'
@@ -315,7 +315,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-21',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '👀🔆👨🦯✉️',
+    emojis: '🚶👀🔆😑✉️',
     displayAnswer: 'Paul',
     acceptedAnswers: [
       'paul',
@@ -365,7 +365,7 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
   {
     id: 'emoji-24',
     question: 'Guess the Biblical character referenced from the emojis above!',
-    emojis: '👱‍♀️🕊️🙂↕️🤰',
+    emojis: '🙎‍♀️🕊️🤰',
     displayAnswer: 'Mary',
     acceptedAnswers: [
       'mary',
@@ -377,6 +377,40 @@ export const EMOJI_QUESTIONS: TriviaQuestion[] = [
     difficulty: 'easy',
     verse: 'Luke 1:26-38',
     explanation: 'The virgin Mary received the message from the angel Gabriel with humble consent ("Let it be to me according to your word") and conceived by the Holy Spirit.',
+    mode: 'EMOJI_GUESS'
+  },
+  {
+    id: 'emoji-25',
+    question: 'Guess the Biblical character referenced from the emojis above!',
+    emojis: '👴🏻🧎🕊️🤐',
+    displayAnswer: 'Zechariah',
+    acceptedAnswers: [
+      'zechariah',
+      'zacharias',
+      'zachary',
+      'zechariah the priest',
+      'priest zechariah'
+    ],
+    category: 'New Testament',
+    difficulty: 'easy',
+    verse: 'Luke 1:11-20, 62-64',
+    explanation: 'Zechariah was a priest praying in the temple when Gabriel appeared to announce the birth of John the Baptist; because he doubted, he was rendered mute until the child was named.',
+    mode: 'EMOJI_GUESS'
+  },
+  {
+    id: 'emoji-26',
+    question: 'Guess the Biblical character referenced from the emojis above!',
+    emojis: '👵🏼😇🤰',
+    displayAnswer: 'Elizabeth',
+    acceptedAnswers: [
+      'elizabeth',
+      'elisabeth',
+      'elisheba'
+    ],
+    category: 'New Testament',
+    difficulty: 'easy',
+    verse: 'Luke 1:5-7, 24-25, 41-42',
+    explanation: 'Elizabeth was righteous and advanced in years when the Lord blessed her to conceive John the Baptist, and her baby leaped in her womb when Mary greeted her.',
     mode: 'EMOJI_GUESS'
   }
 ];

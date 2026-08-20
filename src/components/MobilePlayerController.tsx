@@ -76,28 +76,6 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     roomState?.currentQuestion?.id,
   ]);
 
-  // Strict auto-focus helper that works across iOS Safari & Android
-  const triggerFocus = () => {
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
-  };
-
-  // Auto focus answer input when countdown starts or round activates, or after incorrect submission
-  useEffect(() => {
-    if (roomState?.state === 'COUNTDOWN' || roomState?.state === 'ACTIVE_ROUND') {
-      triggerFocus();
-      const t1 = setTimeout(triggerFocus, 30);
-      const t2 = setTimeout(triggerFocus, 150);
-      const t3 = setTimeout(triggerFocus, 350);
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-      };
-    }
-  }, [roomState?.state, roomState?.currentQuestionIndex, roomState?.currentQuestion?.id, lastAnswerStatus]);
-
   // Check if current phone is the winner for the currently active/just finished round
   const isWinner = roomState?.state === 'ROUND_OVER' && winnerNotice?.winner?.id === myPlayerId;
 
@@ -298,7 +276,6 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
                 type="text"
                 inputMode={isWordCount ? 'numeric' : 'text'}
                 pattern={isWordCount ? '[0-9]*' : undefined}
-                autoFocus={true}
                 enterKeyHint="send"
                 autoCapitalize={isWordCount ? 'none' : 'sentences'}
                 autoCorrect="off"

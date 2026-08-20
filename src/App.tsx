@@ -105,7 +105,7 @@ export default function App() {
                 Scan To Connect
               </h1>
               <p className="text-[18px] md:text-[20px] text-neutral-300 font-semibold leading-relaxed">
-                Scan the QR code displayed on the Big Screen with your phone's camera to join the live trivia game.
+                Scan the QR code displayed on the Big Screen with your phone's camera to join the live game.
               </p>
             </div>
           </div>

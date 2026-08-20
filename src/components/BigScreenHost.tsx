@@ -449,7 +449,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 {roomState.currentQuestion.wordFlashData.targetWord}
               </div>
               <motion.div
-                key={countdown}
+                key={String(countdown)}
                 initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1.2, opacity: 1 }}
                 transition={{ duration: 0.3 }}
@@ -461,7 +461,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
           ) : (
             <>
               <motion.div
-                key={countdown}
+                key={String(countdown)}
                 initial={{ scale: 0.4, opacity: 0 }}
                 animate={{ scale: 1.5, opacity: 1 }}
                 transition={{ duration: 0.3 }}

@@ -97,7 +97,7 @@ export interface RoomData {
   useAiQuestions: boolean;
   usedQuestionIds?: string[];
   currentSessionId?: string;
-  countdown?: number | null;
+  countdown?: number | string | null;
   countdownEndsAt?: number | null;
   countdownDurationSeconds?: number;
   winnerNotice?: {

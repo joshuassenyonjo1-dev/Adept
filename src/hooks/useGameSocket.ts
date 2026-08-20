@@ -74,7 +74,7 @@ export function useGameSocket({
   const [currentDeviceName, setCurrentDeviceName] = useState<string>(
     () => initialDeviceName || getPhoneDeviceName()
   );
-  const [countdown, setCountdown] = useState<number | null>(null);
+  const [countdown, setCountdown] = useState<number | string | null>(null);
   const [lastAnswerStatus, setLastAnswerStatus] = useState<{ isCorrect: boolean; answerText?: string } | null>(null);
   const [winnerNotice, setWinnerNotice] = useState<{
     winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string };
@@ -85,6 +85,7 @@ export function useGameSocket({
   const isResolvingWinnerRef = useRef<boolean>(false);
   const lastResolvedQuestionIdRef = useRef<string | null>(null);
   const roomScoresRef = useRef<Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }>>({});
+  const lastTickSecRef = useRef<number | null>(null);
 
   // Player Lifecycle & Active Heartbeat
   useEffect(() => {
@@ -159,9 +160,14 @@ export function useGameSocket({
         }
 
         if (data.state === 'COUNTDOWN' && data.countdownEndsAt) {
-          const rem = Math.max(1, Math.ceil((data.countdownEndsAt - Date.now()) / 1000));
-          setCountdown(rem);
-        } else if (typeof data.countdown === 'number') {
+          const remainingMs = data.countdownEndsAt - Date.now();
+          if (remainingMs > 3000) {
+            setCountdown('READY');
+          } else {
+            const rem = Math.max(1, Math.ceil(remainingMs / 1000));
+            setCountdown(rem);
+          }
+        } else if (typeof data.countdown === 'number' || typeof data.countdown === 'string') {
           setCountdown(data.countdown);
         } else {
           setCountdown(null);
@@ -210,18 +216,29 @@ export function useGameSocket({
     };
   }, [roomId, isHost]);
 
-  // Real-time Synchronized Countdown Tick (Both Host and Player calculate remaining ms from exact epoch timestamp)
+  // Real-time Synchronized Countdown Tick (Phones receive input bar at 0ms; Big Screen counts down 3..2..1)
   useEffect(() => {
     if (roomState?.state !== 'COUNTDOWN') {
+      lastTickSecRef.current = null;
       return;
     }
 
-    const endsAt = roomState.countdownEndsAt || (Date.now() + 3000);
+    const endsAt = roomState.countdownEndsAt || (Date.now() + 4200);
 
     const tick = () => {
       const remainingMs = endsAt - Date.now();
-      const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
-      setCountdown(remainingSec);
+      if (remainingMs > 3000) {
+        setCountdown('READY');
+      } else if (remainingMs > 0) {
+        const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
+        setCountdown(remainingSec);
+        if (lastTickSecRef.current !== remainingSec) {
+          lastTickSecRef.current = remainingSec;
+          sounds.playTick();
+        }
+      } else {
+        setCountdown(null);
+      }
     };
 
     tick();
@@ -527,23 +544,21 @@ export function useGameSocket({
     );
 
     const updatedUsedIds = [...usedList, question.id];
-    const countdownDuration = 3000;
+    const countdownDuration = 4200;
     const countdownEndsAt = Date.now() + countdownDuration;
 
     await setDoc(roomRef, {
       state: 'COUNTDOWN',
       hostReady: true,
-      countdown: 3,
+      countdown: 'READY',
       countdownEndsAt,
-      countdownDurationSeconds: 3,
+      countdownDurationSeconds: 4,
       currentQuestion: question,
       currentQuestionIndex: nextIndex,
       usedQuestionIds: updatedUsedIds,
       winnerNotice: null,
       lastResult: null,
     }, { merge: true });
-
-    sounds.playTick();
 
     const delay = Math.max(100, countdownEndsAt - Date.now());
     countdownIntervalRef.current = setTimeout(async () => {
@@ -604,14 +619,14 @@ export function useGameSocket({
       );
 
       const updatedUsedIds = [...usedList, question.id];
-      const countdownDuration = 3000;
+      const countdownDuration = 4200;
       const countdownEndsAt = Date.now() + countdownDuration;
 
       await setDoc(roomRef, {
         state: 'COUNTDOWN',
-        countdown: 3,
+        countdown: 'READY',
         countdownEndsAt,
-        countdownDurationSeconds: 3,
+        countdownDurationSeconds: 4,
         category: category || roomData?.category || 'ALL',
         difficulty: difficulty || roomData?.difficulty || 'easy',
         gameMode: modeToUse,
@@ -622,8 +637,6 @@ export function useGameSocket({
         winnerNotice: null,
         lastResult: null,
       }, { merge: true });
-
-      sounds.playTick();
 
       const delay = Math.max(100, countdownEndsAt - Date.now());
       countdownIntervalRef.current = setTimeout(async () => {

@@ -4,11 +4,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { BigScreenHost } from './components/BigScreenHost';
 import { MobilePlayerController } from './components/MobilePlayerController';
 import { CameraQrScanner } from './components/CameraQrScanner';
+import { getHostRoomCode, getPlayerRoomCode } from './utils/roomCode';
 
 export default function App() {
   const [isMobileMode, setIsMobileMode] = useState<boolean>(false);
   const [hasScannedQR, setHasScannedQR] = useState<boolean>(false);
   const [showScanner, setShowScanner] = useState<boolean>(false);
+  const [roomCode, setRoomCode] = useState<string>('');
 
   useEffect(() => {
     // Detect mode from URL query parameters, screen size, or User Agent
@@ -16,9 +18,12 @@ export default function App() {
     const mode = searchParams.get('mode');
     const connect = searchParams.get('connect');
     const isPlayerParam = searchParams.get('player') === 'true';
+    const paramRoom = searchParams.get('room');
 
     if (mode === 'host') {
       setIsMobileMode(false);
+      const hostCode = getHostRoomCode();
+      setRoomCode(hostCode);
       return;
     }
 
@@ -28,22 +33,40 @@ export default function App() {
     if (mode === 'player' || isPlayerParam || isMobileUA || isSmallScreen) {
       setIsMobileMode(true);
 
+      const targetRoom = paramRoom || getPlayerRoomCode();
+      setRoomCode(targetRoom);
+
       // Check if user connected via scanning QR code (URL param or active session)
       if (connect === 'qr' || connect === 'live') {
         try {
           sessionStorage.setItem('connected_via_qr', 'true');
+          if (targetRoom) {
+            sessionStorage.setItem('player_room_code', targetRoom);
+          }
         } catch (e) {}
         setHasScannedQR(true);
       } else {
         const sessionConnected = typeof window !== 'undefined' && sessionStorage.getItem('connected_via_qr') === 'true';
         setHasScannedQR(sessionConnected);
       }
+    } else {
+      const hostCode = getHostRoomCode();
+      setRoomCode(hostCode);
     }
   }, []);
 
   const handleScanSuccess = useCallback((decodedUrl: string) => {
     try {
       sessionStorage.setItem('connected_via_qr', 'true');
+      // If the scanned URL contains a room parameter, extract it
+      if (decodedUrl.includes('room=')) {
+        const urlObj = new URL(decodedUrl, window.location.origin);
+        const scannedRoom = urlObj.searchParams.get('room');
+        if (scannedRoom) {
+          sessionStorage.setItem('player_room_code', scannedRoom);
+          setRoomCode(scannedRoom);
+        }
+      }
     } catch (e) {}
     setShowScanner(false);
     setHasScannedQR(true);
@@ -102,9 +125,10 @@ export default function App() {
       );
     }
 
-    return <MobilePlayerController />;
+    return <MobilePlayerController roomCode={roomCode || undefined} />;
   }
 
-  return <BigScreenHost />;
+  return <BigScreenHost roomCode={roomCode || undefined} />;
 }
+
 

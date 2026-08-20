@@ -9,6 +9,7 @@ import {
   SkipForward,
   Loader2,
   Wind,
+  Layers,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../utils/soundEffects';
@@ -17,8 +18,15 @@ import { StyledQRCode } from './StyledQRCode';
 import { WordFlashStage } from './WordFlashStage';
 import { GAME_MODES, getModeInfo } from '../data/allGameModes';
 import { GameMode } from '../types';
+import { getHostRoomCode } from '../utils/roomCode';
 
-export const BigScreenHost: React.FC = () => {
+interface BigScreenHostProps {
+  roomCode?: string;
+}
+
+export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoomCode }) => {
+  const [activeRoomCode] = useState<string>(() => propRoomCode || getHostRoomCode());
+
   const {
     roomState,
     countdown,
@@ -29,6 +37,7 @@ export const BigScreenHost: React.FC = () => {
     skipToModes,
     setGameMode,
   } = useGameSocket({
+    roomId: activeRoomCode,
     isHost: true,
   });
 
@@ -53,9 +62,9 @@ export const BigScreenHost: React.FC = () => {
     };
   }, []);
 
-  // Player URL carrying the connection code so phones connect only via scanning
+  // Player URL carrying the specific room code so phones connect only to THIS host
   const playerUrl = typeof window !== 'undefined'
-    ? `${window.location.origin.replace('-dev-', '-pre-')}?mode=player&connect=qr`
+    ? `${window.location.origin.replace('-dev-', '-pre-')}?mode=player&room=${encodeURIComponent(activeRoomCode)}&connect=qr`
     : 'https://ai.studio';
 
   const activeCount = roomState?.activePlayerCount || 0;
@@ -203,7 +212,7 @@ export const BigScreenHost: React.FC = () => {
 
           {/* Main 2-Column Split: Permanently 2 columns to prevent vertical stacking on various display sizes */}
           <div className="flex-1 w-full grid grid-cols-2 items-center justify-between gap-[4vw] min-h-0 overflow-hidden">
-            {/* Left Column: Phones Connected + Stylized QR Code + Start Round */}
+            {/* Left Column: Phones Connected + Stylized QR Code + Room Pin + Start Round */}
             <div className="h-full flex flex-col justify-between items-center text-center py-1">
               {/* Connected Phones Indicator */}
               <motion.div
@@ -216,7 +225,7 @@ export const BigScreenHost: React.FC = () => {
                 <span className="text-neutral-400">Connected</span>
               </motion.div>
 
-              {/* Stylized Orange QR Code */}
+              {/* Stylized Orange QR Code & Room PIN Display */}
               <motion.div
                 initial={{ scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -224,6 +233,10 @@ export const BigScreenHost: React.FC = () => {
                 className="flex flex-col items-center justify-center my-auto cursor-pointer"
               >
                 <StyledQRCode url={playerUrl} size={qrSize} />
+                <div className="mt-2.5 px-3 py-1 rounded-full bg-neutral-900/90 border border-neutral-800 flex items-center gap-1.5 shadow-sm">
+                  <span className="text-[clamp(11px,1.3vmin,14px)] text-neutral-400 font-semibold uppercase tracking-wider">Room PIN:</span>
+                  <span className="text-[clamp(13px,1.6vmin,17px)] font-black text-orange-400 tracking-widest">{activeRoomCode}</span>
+                </div>
               </motion.div>
 
               {/* Start Round Button */}

@@ -13,8 +13,14 @@ import {
 import confetti from 'canvas-confetti';
 import { useGameSocket } from '../hooks/useGameSocket';
 import { getModeInfo } from '../data/allGameModes';
+import { getPlayerRoomCode } from '../utils/roomCode';
 
-export const MobilePlayerController: React.FC = () => {
+interface MobilePlayerControllerProps {
+  roomCode?: string;
+}
+
+export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ roomCode: propRoomCode }) => {
+  const [activeRoomCode] = useState<string>(() => propRoomCode || getPlayerRoomCode());
   const [typedAnswer, setTypedAnswer] = useState('');
   const [editingDeviceName, setEditingDeviceName] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
@@ -32,6 +38,7 @@ export const MobilePlayerController: React.FC = () => {
     submitAnswer,
     updateDeviceName,
   } = useGameSocket({
+    roomId: activeRoomCode,
     isHost: false,
   });
 

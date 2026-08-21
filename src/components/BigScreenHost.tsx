@@ -70,6 +70,21 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
   const activeCount = roomState?.activePlayerCount || 0;
   const phoneText = activeCount === 1 ? '1 Phone' : `${activeCount} Phones`;
 
+  // Sorted player list for ranking / leaderboard display
+  const sortedPlayers = [...(roomState?.players || roomState?.leaderboard || [])].sort((a, b) => {
+    const scoreA = roomState?.scores?.[a.id]?.score ?? a.score ?? 0;
+    const scoreB = roomState?.scores?.[b.id]?.score ?? b.score ?? 0;
+    if (scoreB !== scoreA) {
+      return scoreB - scoreA;
+    }
+    return (a.joinedAt || 0) - (b.joinedAt || 0);
+  });
+
+  const firstPlacePlayer = sortedPlayers[0];
+  const firstPlacePoints = firstPlacePlayer
+    ? (roomState?.scores?.[firstPlacePlayer.id]?.score ?? firstPlacePlayer.score ?? 0)
+    : 0;
+
   // Exactly-once trigger for round-end confetti burst and brief chime on the big screen
   const lastConfettiQuestionIdRef = useRef<string | null>(null);
 
@@ -354,43 +369,88 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
             <div className="justify-self-end" />
           </div>
 
-          {/* Center Column: Big QR Code above Game Mode Selection */}
-          <div className="flex-1 w-full max-w-4xl flex flex-col items-center justify-center gap-[2vh] min-h-0 py-2">
-            {/* Big QR Code */}
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              className="flex flex-col items-center justify-center cursor-pointer"
-            >
-              <StyledQRCode url={playerUrl} size={qrSize} />
-            </motion.div>
-
-            {/* Mode Selection Pills */}
-            <div className="flex flex-col items-center space-y-2.5 w-full">
-              <span className="text-neutral-400 font-extrabold text-[clamp(14px,1.8vmin,18px)] uppercase tracking-widest">
-                SELECT GAME MODE
-              </span>
-              <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-2xl">
-                {GAME_MODES.map((mode) => {
-                  const isSelected = currentMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setGameMode(mode.id)}
-                      id={`mode-select-btn-${mode.id.toLowerCase()}`}
-                      className={`px-4 py-2 rounded-xl font-extrabold text-[clamp(14px,1.6vmin,17px)] transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-orange-500 text-black shadow-[0_0_25px_rgba(249,115,22,0.6)] scale-105'
-                          : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800'
-                      }`}
-                    >
-                      <span>{mode.name}</span>
-                    </button>
-                  );
-                })}
+          {/* Main 3-Column Section: Left (1st Place), Center (QR Code + Modes), Right (Scrollable Player List) */}
+          <div className="flex-1 w-full grid grid-cols-[1fr_auto_1fr] items-center justify-between gap-[2vw] min-h-0 py-2 px-[1vw]">
+            {/* Left of QR Code: 1st PLACE [Name] */}
+            <div className="h-full flex flex-col items-center justify-center text-center px-4">
+              <div className="flex flex-col items-center justify-center space-y-[0.8vh]">
+                <span className="text-orange-500 font-black text-[clamp(24px,3.2vmin,38px)] uppercase tracking-wider">
+                  1st PLACE
+                </span>
+                {firstPlacePlayer ? (
+                  <span className="text-white font-extrabold text-[clamp(20px,2.6vmin,32px)] tracking-wide">
+                    {firstPlacePlayer.deviceName}
+                  </span>
+                ) : (
+                  <span className="text-neutral-500 font-bold text-[clamp(18px,2.2vmin,24px)] tracking-wide">
+                    —
+                  </span>
+                )}
               </div>
+            </div>
+
+            {/* Center: Big QR Code above Game Mode Selection */}
+            <div className="flex flex-col items-center justify-center gap-[2vh] min-h-0">
+              {/* Big QR Code */}
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.3 }}
+                className="flex flex-col items-center justify-center cursor-pointer"
+              >
+                <StyledQRCode url={playerUrl} size={qrSize} />
+              </motion.div>
+
+              {/* Mode Selection Pills */}
+              <div className="flex flex-col items-center space-y-2.5 w-full">
+                <span className="text-neutral-400 font-extrabold text-[clamp(14px,1.8vmin,18px)] uppercase tracking-widest">
+                  SELECT GAME MODE
+                </span>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-xl">
+                  {GAME_MODES.map((mode) => {
+                    const isSelected = currentMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setGameMode(mode.id)}
+                        id={`mode-select-btn-${mode.id.toLowerCase()}`}
+                        className={`px-3.5 py-1.5 rounded-xl font-extrabold text-[clamp(13px,1.5vmin,16px)] transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-orange-500 text-black shadow-[0_0_25px_rgba(249,115,22,0.6)] scale-105'
+                            : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800'
+                        }`}
+                      >
+                        <span>{mode.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Right of QR Code: Scrollable list of [Name] (spacing) [Number of points] in right order (not in a tile or card) */}
+            <div className="h-full flex flex-col items-center justify-center text-center px-4 min-h-0">
+              {sortedPlayers.length > 0 ? (
+                <div className="w-full max-h-[38vh] overflow-y-auto flex flex-col items-center gap-[1.2vh] pr-2">
+                  {sortedPlayers.map((player, idx) => {
+                    const points = roomState?.scores?.[player.id]?.score ?? player.score ?? 0;
+                    return (
+                      <div
+                        key={player.id || idx}
+                        className="w-full max-w-[clamp(200px,22vw,340px)] flex items-center justify-between gap-6 text-white font-extrabold text-[clamp(18px,2.3vmin,28px)] tracking-wide"
+                      >
+                        <span className="truncate text-left">{player.deviceName}</span>
+                        <span className="text-orange-400 text-right tabular-nums shrink-0">{points}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-neutral-500 font-semibold text-[clamp(15px,1.8vmin,20px)] italic">
+                  No players connected
+                </div>
+              )}
             </div>
           </div>
 

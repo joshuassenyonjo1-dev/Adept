@@ -255,8 +255,8 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
           </div>
         )}
 
-        {/* LOBBY / WAITING */}
-        {roomState?.state === 'LOBBY' && (
+        {/* LOBBY / WAITING / DEFAULT STATE */}
+        {(!roomState?.state || roomState?.state === 'LOBBY' || roomState?.state === 'IDLE') && (
           <div className="text-center py-6 space-y-4">
             <Trophy className="w-16 h-16 text-orange-500 mx-auto mb-2 animate-pulse" />
             <h3 className="text-[26px] font-extrabold text-white">Connected to Game!</h3>

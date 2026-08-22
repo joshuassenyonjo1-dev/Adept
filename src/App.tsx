@@ -13,52 +13,25 @@ export default function App() {
   const [roomCode, setRoomCode] = useState<string>('');
 
   useEffect(() => {
-    // Detect mode from URL query parameters, screen size, or User Agent
+    // Pure URL-based routing:
+    // 1. Base link (e.g. https://adept-gy7c.onrender.com) -> ALWAYS opens Big Screen Host.
+    // 2. QR code scan / player link -> Includes ?mode=player (and room code) -> Opens Mobile Player.
     const searchParams = new URLSearchParams(window.location.search);
     const mode = searchParams.get('mode');
     const connect = searchParams.get('connect');
     const isPlayerParam = searchParams.get('player') === 'true';
     const paramRoom = searchParams.get('room');
 
-    if (mode === 'host') {
-      setIsMobileMode(false);
-      const hostCode = getHostRoomCode();
-      setRoomCode(hostCode);
-      return;
-    }
+    const isPlayer = mode === 'player' || isPlayerParam || connect === 'qr' || connect === 'live' || (Boolean(paramRoom) && mode !== 'host');
 
-    const userAgent = navigator.userAgent || '';
-    
-    // Explicit Smart TV detection (Android TV, FireTV, Tizen, webOS TV, Apple TV, Chromecast, Roku, etc.)
-    const isSmartTV = /SmartTV|Smart-TV|AppleTV|GoogleTV|Android.*TV|HbbTV|NetCast|Viera|BRAVIA|Roku|AFTT|AFTM|AFTB|FireTV|POV_TV|Hisense|Tizen|web0s|webOS/i.test(userAgent) &&
-      !/iPhone|iPod|Mobile Safari|SamsungBrowser.*Mobile/i.test(userAgent);
-
-    // Explicit mobile phone user agent detection (excluding TVs and tablets on large displays)
-    const isMobilePhoneUA = /iPhone|iPod|Android.*Mobile|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
-    
-    const isLargeViewport = window.innerWidth >= 1024;
-    const isSmallScreen = window.innerWidth < 768;
-
-    // A device is a mobile player IF:
-    // 1. Explicitly requested via query parameter (?mode=player, ?player=true, ?connect=qr, ?room=...)
-    // 2. OR is a physical mobile phone viewport (< 768px wide)
-    // 3. OR is a mobile phone UA AND NOT a large screen / Smart TV
-    const shouldBePlayer = 
-      mode === 'player' || 
-      isPlayerParam || 
-      connect === 'qr' ||
-      connect === 'live' ||
-      (paramRoom && !isLargeViewport) ||
-      (!isSmartTV && !isLargeViewport && (isMobilePhoneUA || isSmallScreen));
-
-    if (shouldBePlayer) {
+    if (isPlayer) {
       setIsMobileMode(true);
 
       const targetRoom = paramRoom || getPlayerRoomCode();
       setRoomCode(targetRoom);
 
       // Check if user connected via scanning QR code (URL param or active session)
-      if (connect === 'qr' || connect === 'live') {
+      if (connect === 'qr' || connect === 'live' || paramRoom) {
         try {
           sessionStorage.setItem('connected_via_qr', 'true');
           if (targetRoom) {
@@ -71,6 +44,7 @@ export default function App() {
         setHasScannedQR(sessionConnected);
       }
     } else {
+      setIsMobileMode(false);
       const hostCode = getHostRoomCode();
       setRoomCode(hostCode);
     }

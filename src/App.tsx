@@ -27,10 +27,31 @@ export default function App() {
       return;
     }
 
-    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const userAgent = navigator.userAgent || '';
+    
+    // Explicit Smart TV detection (Android TV, FireTV, Tizen, webOS TV, Apple TV, Chromecast, Roku, etc.)
+    const isSmartTV = /SmartTV|Smart-TV|AppleTV|GoogleTV|Android.*TV|HbbTV|NetCast|Viera|BRAVIA|Roku|AFTT|AFTM|AFTB|FireTV|POV_TV|Hisense|Tizen|web0s|webOS/i.test(userAgent) &&
+      !/iPhone|iPod|Mobile Safari|SamsungBrowser.*Mobile/i.test(userAgent);
+
+    // Explicit mobile phone user agent detection (excluding TVs and tablets on large displays)
+    const isMobilePhoneUA = /iPhone|iPod|Android.*Mobile|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+    
+    const isLargeViewport = window.innerWidth >= 1024;
     const isSmallScreen = window.innerWidth < 768;
 
-    if (mode === 'player' || isPlayerParam || isMobileUA || isSmallScreen) {
+    // A device is a mobile player IF:
+    // 1. Explicitly requested via query parameter (?mode=player, ?player=true, ?connect=qr, ?room=...)
+    // 2. OR is a physical mobile phone viewport (< 768px wide)
+    // 3. OR is a mobile phone UA AND NOT a large screen / Smart TV
+    const shouldBePlayer = 
+      mode === 'player' || 
+      isPlayerParam || 
+      connect === 'qr' ||
+      connect === 'live' ||
+      (paramRoom && !isLargeViewport) ||
+      (!isSmartTV && !isLargeViewport && (isMobilePhoneUA || isSmallScreen));
+
+    if (shouldBePlayer) {
       setIsMobileMode(true);
 
       const targetRoom = paramRoom || getPlayerRoomCode();

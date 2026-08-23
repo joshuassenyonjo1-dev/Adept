@@ -1,0 +1,23 @@
+export type TimelineEvent = { title: string; order: number; blurb: string };
+export const TIMELINE_EVENTS: TimelineEvent[] = [
+  { title: "Creation", order: 1, blurb: "God creates heavens and earth" },
+  { title: "Fall", order: 2, blurb: "Adam and Eve disobey" },
+  { title: "Flood", order: 3, blurb: "Noah and the ark" },
+  { title: "Abraham called", order: 4, blurb: "Promise of a people and blessing" },
+  { title: "Joseph in Egypt", order: 5, blurb: "From pit to palace" },
+  { title: "Exodus", order: 6, blurb: "Moses leads Israel out" },
+  { title: "Ten Commandments", order: 7, blurb: "Sinai covenant" },
+  { title: "Jericho", order: 8, blurb: "Walls fall under Joshua" },
+  { title: "David becomes king", order: 9, blurb: "Shepherd to throne" },
+  { title: "Temple built", order: 10, blurb: "Solomon's temple" },
+  { title: "Exile to Babylon", order: 11, blurb: "Judgment and hope" },
+  { title: "Return & rebuild", order: 12, blurb: "Ezra/Nehemiah era" },
+  { title: "Jesus born", order: 13, blurb: "Incarnation" },
+  { title: "Jesus baptized", order: 14, blurb: "Ministry begins" },
+  { title: "Sermon on the Mount", order: 15, blurb: "Kingdom teaching" },
+  { title: "Crucifixion", order: 16, blurb: "The cross" },
+  { title: "Resurrection", order: 17, blurb: "Empty tomb" },
+  { title: "Ascension", order: 18, blurb: "Jesus returns to the Father" },
+  { title: "Pentecost", order: 19, blurb: "Spirit poured out" },
+  { title: "Paul's missions", order: 20, blurb: "Gospel to the nations" },
+];

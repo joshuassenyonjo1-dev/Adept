@@ -1,0 +1,22 @@
+export const CHAOS_CHALLENGES = [
+"Holy Hop: hop on one foot while saying a Fruit of the Spirit\u2014pass to next person!",
+"Bible Balancer: walk across the room balancing a Bible/book on your head\u2014drop = restart.",
+"Praise Pass: toss a soft object; catcher must shout a reason to praise God.",
+"Verse Volleyball: keep a balloon up; each hit = shout one word of John 3:16 in order.",
+"Shepherd Sprint: one blindfolded sheep, one shepherd voice-guiding around cones/chairs.",
+"Armor Up Relay: team races to put on (mime or costume) belt\u2192breastplate\u2192shoes\u2192shield\u2192helmet\u2192sword.",
+"Manna Grab: crumpled paper 'manna' tossed; collect without using hands (elbows/chin).",
+"Jericho March: 7 laps around the room getting louder; on 7 everyone shout and 'walls fall' (sit).",
+"Fishers of People: toss paper fish; catch with a 'net' (scarf/bag) in 30 seconds.",
+"Red Sea Split: two lines make a path; runner dashes through before it closes.",
+"David's Slings: crumple paper 'stones'; knock a Goliath cup stack from distance.",
+"Upper Room Shuffle: everyone move seats on 'Spirit!'; last seated leads a 5-sec praise.",
+"Beatitude Beatbox: create a rhythm; group chants one Beatitude over it.",
+"Testimony Tag: tagged person has 5 seconds to share a one-line God moment.",
+"Chair of Honor: race to fetch a chair for a teammate like hospitality heroes.",
+"Silent Night / Loud Morning: 10 seconds absolute silence, then 10 seconds full praise.",
+"Proverbs Rapid Fire: host reads half a proverb; team finishes it\u2014wrong = silly walk.",
+"Mission Luggage: pack a bag with 5 random objects named as ministry tools creatively.",
+"Foot Washing Relay: (socks on) mime washing and drying a teammate's feet kindly + fast.",
+"Angel Chorus: face away; guess who is singing the hymn line."
+] as const;

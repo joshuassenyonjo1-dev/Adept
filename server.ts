@@ -294,39 +294,43 @@ async function startServer() {
             const playerId = senderId || 'p-' + Math.random().toString(36).substring(2, 8);
 
             let effectiveRoomId = cleanRoomId;
-            let targetRoom: RoomData | undefined = rooms[effectiveRoomId];
+            let targetRoom = rooms[effectiveRoomId];
 
-            // If player connects with a game PIN, look for any room that matches this PIN or room code
-            if (!isHost) {
-              const cleanGamePin = (gamePin || '').toString().trim().toUpperCase();
-              
-              // First priority: find a room where gamePin matches
-              if (cleanGamePin) {
-                const foundByPin = Object.keys(rooms).find(
+            // If player connects with gamePin, also check if any active room has this gamePin
+            if (!isHost && gamePin) {
+              const cleanGamePin = gamePin.toString().trim().toUpperCase();
+              if (!targetRoom || targetRoom.gamePin !== cleanGamePin) {
+                const foundKey = Object.keys(rooms).find(
                   (k) => rooms[k].gamePin?.toUpperCase() === cleanGamePin
                 );
-                if (foundByPin) {
-                  effectiveRoomId = foundByPin;
-                  targetRoom = rooms[foundByPin];
+                if (foundKey) {
+                  effectiveRoomId = foundKey;
+                  targetRoom = rooms[foundKey];
                 }
               }
+            }
 
-              // Second: if target room by cleanRoomId exists, verify its gamePin if required
-              if (!targetRoom && rooms[cleanRoomId]) {
-                targetRoom = rooms[cleanRoomId];
-              }
+            // If a player tries to join a room that does not have an active host, send error
+            if (!isHost && (!targetRoom || !hasActiveHost(effectiveRoomId))) {
+              ws.send(
+                JSON.stringify({
+                  type: 'ERROR',
+                  payload: { code: 'INVALID_PIN', message: 'Wrong Game PIN' },
+                  roomId: cleanRoomId,
+                })
+              );
+              return;
+            }
 
-              // Check validity: Must have an active room and matching PIN
-              const roomPin = targetRoom?.gamePin?.toUpperCase();
-              const pinMatches = cleanGamePin && roomPin && cleanGamePin === roomPin;
-              const codeMatches = targetRoom && targetRoom.code?.toUpperCase() === cleanRoomId && (!roomPin || cleanGamePin === roomPin);
-
-              if (!targetRoom || (!pinMatches && !codeMatches)) {
+            // If player is joining and gamePin is required, verify it matches the host room's gamePin
+            if (!isHost && targetRoom && targetRoom.gamePin) {
+              const cleanGamePin = (gamePin || '').toString().trim().toUpperCase();
+              if (cleanGamePin !== targetRoom.gamePin.toUpperCase()) {
                 ws.send(
                   JSON.stringify({
                     type: 'ERROR',
                     payload: { code: 'INVALID_PIN', message: 'Wrong Game PIN' },
-                    roomId: cleanRoomId,
+                    roomId: effectiveRoomId,
                   })
                 );
                 return;

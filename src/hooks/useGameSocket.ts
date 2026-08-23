@@ -433,8 +433,8 @@ export function useGameSocket({
     if (enteredPin) {
       gamePinRef.current = enteredPin.toUpperCase();
     }
-    isDeliberatelyDisconnectedRef.current = false;
     setIsDeliberatelyDisconnected(false);
+    isDeliberatelyDisconnectedRef.current = false;
     setIsInvalidPin(false);
 
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {

@@ -28,7 +28,6 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   const [activeRoomCode, setActiveRoomCode] = useState<string>(initialRoom);
   const [pinInput, setPinInput] = useState<string>('');
   const [pinVerified, setPinVerified] = useState<boolean>(false);
-  const [isValidatingPin, setIsValidatingPin] = useState<boolean>(false);
   const [shakeKey, setShakeKey] = useState<number>(0);
 
   useEffect(() => {
@@ -70,14 +69,12 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   useEffect(() => {
     if (connected && roomState && !isDeliberatelyDisconnected) {
       setPinVerified(true);
-      setIsValidatingPin(false);
     }
   }, [connected, roomState, isDeliberatelyDisconnected]);
 
   const handleWrongPin = () => {
     setPinInput('');
     setPinVerified(false);
-    setIsValidatingPin(false);
     setShakeKey((prev) => prev + 1);
     try {
       sessionStorage.removeItem('player_room_pin_verified');
@@ -94,9 +91,8 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPin = pinInput.trim().toUpperCase();
-    if (!cleanPin || isValidatingPin) return;
+    if (!cleanPin) return;
 
-    setIsValidatingPin(true);
     reconnect(activeRoomCode, cleanPin);
   };
 
@@ -232,15 +228,10 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
               {pinInput.trim() && (
                 <button
                   type="submit"
-                  disabled={isValidatingPin}
                   id="submit-reconnect-pin-button"
-                  className="absolute right-3 p-2 text-orange-500 hover:text-orange-400 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+                  className="absolute right-3 p-2 text-orange-500 hover:text-orange-400 active:scale-95 transition-all cursor-pointer"
                 >
-                  {isValidatingPin ? (
-                    <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
-                  ) : (
-                    <Send className="w-6 h-6 fill-orange-500" />
-                  )}
+                  <Send className="w-6 h-6 fill-orange-500" />
                 </button>
               )}
             </motion.div>
@@ -286,15 +277,10 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
             {pinInput.trim() && (
               <button
                 type="submit"
-                disabled={isValidatingPin}
                 id="submit-pin-button"
-                className="absolute right-3 p-2 text-orange-500 hover:text-orange-400 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+                className="absolute right-3 p-2 text-orange-500 hover:text-orange-400 active:scale-95 transition-all cursor-pointer"
               >
-                {isValidatingPin ? (
-                  <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
-                ) : (
-                  <Send className="w-6 h-6 fill-orange-500" />
-                )}
+                <Send className="w-6 h-6 fill-orange-500" />
               </button>
             )}
           </motion.div>

@@ -1,0 +1,15 @@
+{
+  "entities": {
+    "rooms": {
+      "title": "Room",
+      "description": "Game room state and questions",
+      "properties": {
+        "code": { "type": "string" },
+        "state": { "type": "string" },
+        "hostReady": { "type": "boolean" },
+        "currentQuestionIndex": { "type": "number" },
+        "totalQuestions": { "type": "number" }
+      }
+    }
+  }
+}

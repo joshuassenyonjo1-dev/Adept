@@ -3,6 +3,7 @@ import { Outfit, Fraunces } from "next/font/google";
 import "./globals.css";
 import { BottomNav } from "@/components/BottomNav";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { Atmosphere } from "@/components/motion/Atmosphere";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -17,7 +18,7 @@ const fraunces = Fraunces({
 export const metadata: Metadata = {
   title: "Adept — Faith party games",
   description:
-    "Fifteen rich Christian party games for youth nights, cells, and crews. Offline-first.",
+    "Fifty Christian party games for youth nights, cells, and crews. Offline-first.",
   applicationName: "Adept",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -43,7 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${outfit.variable} ${fraunces.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-black text-white antialiased">
-        <div className="atmosphere" aria-hidden />
+        <Atmosphere />
         <div className="relative z-10 flex min-h-full flex-1 flex-col mx-auto w-full max-w-lg">
           {children}
         </div>

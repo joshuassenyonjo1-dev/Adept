@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import { GAMES, GENRES } from "@/lib/games";
+import { riseItem, staggerShow } from "@/components/motion/enter";
 
 export default function SearchPage() {
   const [q, setQ] = useState("");
@@ -22,15 +24,25 @@ export default function SearchPage() {
   }, [q, genre]);
 
   return (
-    <main className="px-4 pt-12 pb-28 space-y-5">
-      <h1 className="font-display text-3xl text-white">Search</h1>
-      <input
+    <motion.main
+      initial="hidden"
+      animate="show"
+      variants={staggerShow}
+      className="px-4 pt-12 pb-28 space-y-5"
+    >
+      <motion.header variants={riseItem}>
+        <p className="eyebrow">Find a table</p>
+        <h1 className="title-hero mt-2 text-5xl text-white">Search</h1>
+        <span className="title-rule" />
+      </motion.header>
+      <motion.input
+        variants={riseItem}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Trivia, charades, blitz…"
         className="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-white outline-none focus:border-violet-400"
       />
-      <div className="flex flex-wrap gap-2">
+      <motion.div variants={riseItem} className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setGenre(null)}
@@ -54,13 +66,13 @@ export default function SearchPage() {
             {g.emoji} {g.label}
           </button>
         ))}
-      </div>
+      </motion.div>
       <ul className="space-y-2">
         {results.map((g) => (
           <li key={g.id}>
             <Link
               href={`/game/${g.id}`}
-              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+              className="row-lift flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
             >
               <span className="text-2xl">{g.emoji}</span>
               <div className="flex-1 min-w-0">
@@ -72,6 +84,6 @@ export default function SearchPage() {
           </li>
         ))}
       </ul>
-    </main>
+    </motion.main>
   );
 }

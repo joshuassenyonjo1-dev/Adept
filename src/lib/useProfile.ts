@@ -7,7 +7,9 @@ import {
   type ProfileState,
   toggleWant,
   markPlayed,
+  setDifficulty,
 } from "./storage";
+import type { Difficulty } from "./difficulty";
 
 export function useProfile() {
   const [profile, setProfile] = useState<ProfileState>(() => loadProfile());
@@ -36,5 +38,6 @@ export function useProfile() {
     setProfile: set,
     toggleWant: (id: string) => setProfile(toggleWant(id)),
     markPlayed: (id: string, score?: number) => setProfile(markPlayed(id, score)),
+    setDifficulty: (id: string, d: Difficulty) => setProfile(setDifficulty(id, d)),
   };
 }

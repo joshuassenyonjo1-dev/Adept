@@ -1,363 +1,131 @@
-export type FruitCard = { id: string; fruit: string; prompt: string };
+import type { Difficulty } from "@/lib/difficulty";
+
+export type FruitCard = { id: string; fruit: string; prompt: string; difficulty: Difficulty };
+
 export const FRUIT_CARDS: FruitCard[] = [
-  {
-    "id": "fruit-0-0",
-    "fruit": "Love",
-    "prompt": "Do one anonymous kind act for someone in this room before the night ends."
-  },
-  {
-    "id": "fruit-0-1",
-    "fruit": "Love",
-    "prompt": "Name three people you will intentionally encourage this week."
-  },
-  {
-    "id": "fruit-0-2",
-    "fruit": "Love",
-    "prompt": "Act out Love without words for 10 seconds."
-  },
-  {
-    "id": "fruit-0-3",
-    "fruit": "Love",
-    "prompt": "Tell a story when you needed more Love."
-  },
-  {
-    "id": "fruit-0-4",
-    "fruit": "Love",
-    "prompt": "Pray a one-line prayer asking the Spirit for Love."
-  },
-  {
-    "id": "fruit-0-5",
-    "fruit": "Love",
-    "prompt": "Give an example of Love you saw in someone here."
-  },
-  {
-    "id": "fruit-0-6",
-    "fruit": "Love",
-    "prompt": "Rate your Love this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-0-7",
-    "fruit": "Love",
-    "prompt": "Suggest a practical Love habit for campus/work."
-  },
-  {
-    "id": "fruit-1-0",
-    "fruit": "Joy",
-    "prompt": "Lead a 15-second celebration dance for a win someone shares."
-  },
-  {
-    "id": "fruit-1-1",
-    "fruit": "Joy",
-    "prompt": "Text a voice note of joy to someone who needs it."
-  },
-  {
-    "id": "fruit-1-2",
-    "fruit": "Joy",
-    "prompt": "Act out Joy without words for 10 seconds."
-  },
-  {
-    "id": "fruit-1-3",
-    "fruit": "Joy",
-    "prompt": "Tell a story when you needed more Joy."
-  },
-  {
-    "id": "fruit-1-4",
-    "fruit": "Joy",
-    "prompt": "Pray a one-line prayer asking the Spirit for Joy."
-  },
-  {
-    "id": "fruit-1-5",
-    "fruit": "Joy",
-    "prompt": "Give an example of Joy you saw in someone here."
-  },
-  {
-    "id": "fruit-1-6",
-    "fruit": "Joy",
-    "prompt": "Rate your Joy this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-1-7",
-    "fruit": "Joy",
-    "prompt": "Suggest a practical Joy habit for campus/work."
-  },
-  {
-    "id": "fruit-2-0",
-    "fruit": "Peace",
-    "prompt": "Guide the group in 30 seconds of quiet breathing prayer."
-  },
-  {
-    "id": "fruit-2-1",
-    "fruit": "Peace",
-    "prompt": "Reconcile a small tension\u2014or plan the conversation."
-  },
-  {
-    "id": "fruit-2-2",
-    "fruit": "Peace",
-    "prompt": "Act out Peace without words for 10 seconds."
-  },
-  {
-    "id": "fruit-2-3",
-    "fruit": "Peace",
-    "prompt": "Tell a story when you needed more Peace."
-  },
-  {
-    "id": "fruit-2-4",
-    "fruit": "Peace",
-    "prompt": "Pray a one-line prayer asking the Spirit for Peace."
-  },
-  {
-    "id": "fruit-2-5",
-    "fruit": "Peace",
-    "prompt": "Give an example of Peace you saw in someone here."
-  },
-  {
-    "id": "fruit-2-6",
-    "fruit": "Peace",
-    "prompt": "Rate your Peace this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-2-7",
-    "fruit": "Peace",
-    "prompt": "Suggest a practical Peace habit for campus/work."
-  },
-  {
-    "id": "fruit-3-0",
-    "fruit": "Patience",
-    "prompt": "Wait silently for 20 seconds before answering the next prompt."
-  },
-  {
-    "id": "fruit-3-1",
-    "fruit": "Patience",
-    "prompt": "Practice not interrupting anyone for the rest of this game."
-  },
-  {
-    "id": "fruit-3-2",
-    "fruit": "Patience",
-    "prompt": "Act out Patience without words for 10 seconds."
-  },
-  {
-    "id": "fruit-3-3",
-    "fruit": "Patience",
-    "prompt": "Tell a story when you needed more Patience."
-  },
-  {
-    "id": "fruit-3-4",
-    "fruit": "Patience",
-    "prompt": "Pray a one-line prayer asking the Spirit for Patience."
-  },
-  {
-    "id": "fruit-3-5",
-    "fruit": "Patience",
-    "prompt": "Give an example of Patience you saw in someone here."
-  },
-  {
-    "id": "fruit-3-6",
-    "fruit": "Patience",
-    "prompt": "Rate your Patience this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-3-7",
-    "fruit": "Patience",
-    "prompt": "Suggest a practical Patience habit for campus/work."
-  },
-  {
-    "id": "fruit-4-0",
-    "fruit": "Kindness",
-    "prompt": "Compliment someone's character specifically."
-  },
-  {
-    "id": "fruit-4-1",
-    "fruit": "Kindness",
-    "prompt": "Offer to help someone with a real task this week."
-  },
-  {
-    "id": "fruit-4-2",
-    "fruit": "Kindness",
-    "prompt": "Act out Kindness without words for 10 seconds."
-  },
-  {
-    "id": "fruit-4-3",
-    "fruit": "Kindness",
-    "prompt": "Tell a story when you needed more Kindness."
-  },
-  {
-    "id": "fruit-4-4",
-    "fruit": "Kindness",
-    "prompt": "Pray a one-line prayer asking the Spirit for Kindness."
-  },
-  {
-    "id": "fruit-4-5",
-    "fruit": "Kindness",
-    "prompt": "Give an example of Kindness you saw in someone here."
-  },
-  {
-    "id": "fruit-4-6",
-    "fruit": "Kindness",
-    "prompt": "Rate your Kindness this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-4-7",
-    "fruit": "Kindness",
-    "prompt": "Suggest a practical Kindness habit for campus/work."
-  },
-  {
-    "id": "fruit-5-0",
-    "fruit": "Goodness",
-    "prompt": "Confess one good thing God is growing in you."
-  },
-  {
-    "id": "fruit-5-1",
-    "fruit": "Goodness",
-    "prompt": "Choose the honest option in a gray-area story the group invents."
-  },
-  {
-    "id": "fruit-5-2",
-    "fruit": "Goodness",
-    "prompt": "Act out Goodness without words for 10 seconds."
-  },
-  {
-    "id": "fruit-5-3",
-    "fruit": "Goodness",
-    "prompt": "Tell a story when you needed more Goodness."
-  },
-  {
-    "id": "fruit-5-4",
-    "fruit": "Goodness",
-    "prompt": "Pray a one-line prayer asking the Spirit for Goodness."
-  },
-  {
-    "id": "fruit-5-5",
-    "fruit": "Goodness",
-    "prompt": "Give an example of Goodness you saw in someone here."
-  },
-  {
-    "id": "fruit-5-6",
-    "fruit": "Goodness",
-    "prompt": "Rate your Goodness this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-5-7",
-    "fruit": "Goodness",
-    "prompt": "Suggest a practical Goodness habit for campus/work."
-  },
-  {
-    "id": "fruit-6-0",
-    "fruit": "Faithfulness",
-    "prompt": "Share a commitment you've kept\u2014and one you want to keep."
-  },
-  {
-    "id": "fruit-6-1",
-    "fruit": "Faithfulness",
-    "prompt": "Set a 7-day Bible reading micro-goal and tell an accountability partner."
-  },
-  {
-    "id": "fruit-6-2",
-    "fruit": "Faithfulness",
-    "prompt": "Act out Faithfulness without words for 10 seconds."
-  },
-  {
-    "id": "fruit-6-3",
-    "fruit": "Faithfulness",
-    "prompt": "Tell a story when you needed more Faithfulness."
-  },
-  {
-    "id": "fruit-6-4",
-    "fruit": "Faithfulness",
-    "prompt": "Pray a one-line prayer asking the Spirit for Faithfulness."
-  },
-  {
-    "id": "fruit-6-5",
-    "fruit": "Faithfulness",
-    "prompt": "Give an example of Faithfulness you saw in someone here."
-  },
-  {
-    "id": "fruit-6-6",
-    "fruit": "Faithfulness",
-    "prompt": "Rate your Faithfulness this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-6-7",
-    "fruit": "Faithfulness",
-    "prompt": "Suggest a practical Faithfulness habit for campus/work."
-  },
-  {
-    "id": "fruit-7-0",
-    "fruit": "Gentleness",
-    "prompt": "Respond to a tough hypothetical with a gentle reply."
-  },
-  {
-    "id": "fruit-7-1",
-    "fruit": "Gentleness",
-    "prompt": "Apologize for a small sharpness (today or recently) if needed."
-  },
-  {
-    "id": "fruit-7-2",
-    "fruit": "Gentleness",
-    "prompt": "Act out Gentleness without words for 10 seconds."
-  },
-  {
-    "id": "fruit-7-3",
-    "fruit": "Gentleness",
-    "prompt": "Tell a story when you needed more Gentleness."
-  },
-  {
-    "id": "fruit-7-4",
-    "fruit": "Gentleness",
-    "prompt": "Pray a one-line prayer asking the Spirit for Gentleness."
-  },
-  {
-    "id": "fruit-7-5",
-    "fruit": "Gentleness",
-    "prompt": "Give an example of Gentleness you saw in someone here."
-  },
-  {
-    "id": "fruit-7-6",
-    "fruit": "Gentleness",
-    "prompt": "Rate your Gentleness this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-7-7",
-    "fruit": "Gentleness",
-    "prompt": "Suggest a practical Gentleness habit for campus/work."
-  },
-  {
-    "id": "fruit-8-0",
-    "fruit": "Self-control",
-    "prompt": "Phone face-down for the next two rounds."
-  },
-  {
-    "id": "fruit-8-1",
-    "fruit": "Self-control",
-    "prompt": "Skip a snack/drink you'd normally take\u2014offer it to someone else."
-  },
-  {
-    "id": "fruit-8-2",
-    "fruit": "Self-control",
-    "prompt": "Act out Self-control without words for 10 seconds."
-  },
-  {
-    "id": "fruit-8-3",
-    "fruit": "Self-control",
-    "prompt": "Tell a story when you needed more Self-control."
-  },
-  {
-    "id": "fruit-8-4",
-    "fruit": "Self-control",
-    "prompt": "Pray a one-line prayer asking the Spirit for Self-control."
-  },
-  {
-    "id": "fruit-8-5",
-    "fruit": "Self-control",
-    "prompt": "Give an example of Self-control you saw in someone here."
-  },
-  {
-    "id": "fruit-8-6",
-    "fruit": "Self-control",
-    "prompt": "Rate your Self-control this week 1\u20135 and say why."
-  },
-  {
-    "id": "fruit-8-7",
-    "fruit": "Self-control",
-    "prompt": "Suggest a practical Self-control habit for campus/work."
-  }
+  // Love — 4 easy, 4 medium, 3 hard, 1 insane
+  { id: "fruit-love-01", fruit: "Love", prompt: "Do one anonymous kind act for someone in this room before the night ends.", difficulty: "easy" },
+  { id: "fruit-love-02", fruit: "Love", prompt: "Sit with the person here you know least and ask how their week actually went—then listen.", difficulty: "easy" },
+  { id: "fruit-love-03", fruit: "Love", prompt: "Tell one person in this room a way they made Jesus look good, not just 'you're nice.'", difficulty: "easy" },
+  { id: "fruit-love-04", fruit: "Love", prompt: "Walk someone who looks lost to a seat, the tea, or the door—don't point from across the room.", difficulty: "easy" },
+  { id: "fruit-love-05", fruit: "Love", prompt: "Name three people you will intentionally encourage this week.", difficulty: "medium" },
+  { id: "fruit-love-06", fruit: "Love", prompt: "Send a voice note tonight to someone you usually only 'like' on WhatsApp: one specific thank-you.", difficulty: "medium" },
+  { id: "fruit-love-07", fruit: "Love", prompt: "Write a short note to a parent or guardian naming one way they loved you that you never thanked them for.", difficulty: "medium" },
+  { id: "fruit-love-08", fruit: "Love", prompt: "Cover someone's chai or matatu fare this week without making a speech about it.", difficulty: "medium" },
+  { id: "fruit-love-09", fruit: "Love", prompt: "Invite the quiet newcomer to your next cell—and walk in with them so they don't hover at the door.", difficulty: "hard" },
+  { id: "fruit-love-10", fruit: "Love", prompt: "Reconcile with someone you've been 'praying about' instead of talking to—send the first message today.", difficulty: "hard" },
+  { id: "fruit-love-11", fruit: "Love", prompt: "Fast one meal this week and give the money to someone who skipped lunch.", difficulty: "hard" },
+  { id: "fruit-love-12", fruit: "Love", prompt: "For seven days, text someone who feels forgotten by church a one-line blessing—no preaching.", difficulty: "insane" },
+
+  // Joy — 4 easy, 3 medium, 3 hard, 2 insane
+  { id: "fruit-joy-01", fruit: "Joy", prompt: "Lead a 15-second celebration dance for a win someone shares.", difficulty: "easy" },
+  { id: "fruit-joy-02", fruit: "Joy", prompt: "Name three non-circumstance joys from this week: a joke, a sky, a song.", difficulty: "easy" },
+  { id: "fruit-joy-03", fruit: "Joy", prompt: "Start a 10-second praise chorus and don't apologize for being extra.", difficulty: "easy" },
+  { id: "fruit-joy-04", fruit: "Joy", prompt: "Celebrate someone else's testimony louder than your own update.", difficulty: "easy" },
+  { id: "fruit-joy-05", fruit: "Joy", prompt: "Text a voice note of joy to someone who needs it.", difficulty: "medium" },
+  { id: "fruit-joy-06", fruit: "Joy", prompt: "Plan a cheap joy this week—chai, football, a walk—and invite someone lonely.", difficulty: "medium" },
+  { id: "fruit-joy-07", fruit: "Joy", prompt: "Write a two-line 'God was kind' note and leave it on a notice board or inside a shared Bible.", difficulty: "medium" },
+  { id: "fruit-joy-08", fruit: "Joy", prompt: "In a complaint circle this week, offer one honest thank-you—not toxic positivity.", difficulty: "hard" },
+  { id: "fruit-joy-09", fruit: "Joy", prompt: "Visit someone whose season is heavy and bring lightness without minimizing.", difficulty: "hard" },
+  { id: "fruit-joy-10", fruit: "Joy", prompt: "Fast complaining for 24 hours; when you slip, replace it with one specific praise.", difficulty: "hard" },
+  { id: "fruit-joy-11", fruit: "Joy", prompt: "Lead a short joy moment in a place that expects cool cynicism—hostel, class, staff room.", difficulty: "insane" },
+  { id: "fruit-joy-12", fruit: "Joy", prompt: "For seven days, send one delight-in-God text to a different person each day.", difficulty: "insane" },
+
+  // Peace — 3 easy, 4 medium, 3 hard, 2 insane
+  { id: "fruit-peace-01", fruit: "Peace", prompt: "Guide the group in 30 seconds of quiet breathing prayer.", difficulty: "easy" },
+  { id: "fruit-peace-02", fruit: "Peace", prompt: "Put both feet on the floor and thank God for one still thing in this room.", difficulty: "easy" },
+  { id: "fruit-peace-03", fruit: "Peace", prompt: "Silence your notifications for the rest of this gathering.", difficulty: "easy" },
+  { id: "fruit-peace-04", fruit: "Peace", prompt: "Take a 10-minute walk this week with no earphones—ask God to slow you.", difficulty: "medium" },
+  { id: "fruit-peace-05", fruit: "Peace", prompt: "Pray peace over a hostel or home conflict without taking a side in the story.", difficulty: "medium" },
+  { id: "fruit-peace-06", fruit: "Peace", prompt: "Be the calm person in a group-chat spiral: one de-escalating sentence.", difficulty: "medium" },
+  { id: "fruit-peace-07", fruit: "Peace", prompt: "Don't reply to a provocative message for 24 hours; then reply gently, or not.", difficulty: "medium" },
+  { id: "fruit-peace-08", fruit: "Peace", prompt: "Reconcile a small tension—or plan the conversation and put a time on it.", difficulty: "hard" },
+  { id: "fruit-peace-09", fruit: "Peace", prompt: "Name the anxiety you brought into this room and hand it over in one sentence.", difficulty: "hard" },
+  { id: "fruit-peace-10", fruit: "Peace", prompt: "Make peace with a parent or roommate this week: listen first, explain second.", difficulty: "hard" },
+  { id: "fruit-peace-11", fruit: "Peace", prompt: "For seven days, end each night with Psalm 23 or the Jesus Prayer before a screen.", difficulty: "insane" },
+  { id: "fruit-peace-12", fruit: "Peace", prompt: "Broker a real small peace this week between two people—and stay out of the recap.", difficulty: "insane" },
+
+  // Patience — 4 easy, 4 medium, 3 hard, 1 insane
+  { id: "fruit-patience-01", fruit: "Patience", prompt: "Wait silently for 20 seconds before answering the next prompt.", difficulty: "easy" },
+  { id: "fruit-patience-02", fruit: "Patience", prompt: "Practice not interrupting anyone for the rest of this game.", difficulty: "easy" },
+  { id: "fruit-patience-03", fruit: "Patience", prompt: "Let the slowest person in the circle finish—no completing their sentence.", difficulty: "easy" },
+  { id: "fruit-patience-04", fruit: "Patience", prompt: "Count to five before you answer a frustrating text later tonight.", difficulty: "easy" },
+  { id: "fruit-patience-05", fruit: "Patience", prompt: "Tell a story of waiting on school fees, a visa, a job, or a healing—without rushing to the miracle.", difficulty: "medium" },
+  { id: "fruit-patience-06", fruit: "Patience", prompt: "Choose the longer queue or later matatu once this week so someone else gets the better option.", difficulty: "medium" },
+  { id: "fruit-patience-07", fruit: "Patience", prompt: "Stay after cell for the person who always talks last.", difficulty: "medium" },
+  { id: "fruit-patience-08", fruit: "Patience", prompt: "Fast 'are we there yet' energy with a younger sibling or new believer this week.", difficulty: "medium" },
+  { id: "fruit-patience-09", fruit: "Patience", prompt: "Wait on a decision you've been forcing—tell one person you're pausing.", difficulty: "hard" },
+  { id: "fruit-patience-10", fruit: "Patience", prompt: "Practice patience with a slow leader or lecturer this week: no mockery in the group chat.", difficulty: "hard" },
+  { id: "fruit-patience-11", fruit: "Patience", prompt: "Sit with an unanswered prayer tonight and don't tidy it for the room.", difficulty: "hard" },
+  { id: "fruit-patience-12", fruit: "Patience", prompt: "For seven days, refuse to rush or sigh at people who are late; greet them like they belong.", difficulty: "insane" },
+
+  // Kindness — 3 easy, 3 medium, 3 hard, 3 insane
+  { id: "fruit-kindness-01", fruit: "Kindness", prompt: "Compliment someone's character specifically.", difficulty: "easy" },
+  { id: "fruit-kindness-02", fruit: "Kindness", prompt: "Notice who has no snack, pen, or seat—and fix it quietly.", difficulty: "easy" },
+  { id: "fruit-kindness-03", fruit: "Kindness", prompt: "Learn how someone in this room takes their tea and make it once.", difficulty: "easy" },
+  { id: "fruit-kindness-04", fruit: "Kindness", prompt: "Offer to help someone with a real task this week.", difficulty: "medium" },
+  { id: "fruit-kindness-05", fruit: "Kindness", prompt: "Share your notes or a past paper without a lecture about 'next time.'", difficulty: "medium" },
+  { id: "fruit-kindness-06", fruit: "Kindness", prompt: "Walk someone to the stage after late fellowship so they aren't alone.", difficulty: "medium" },
+  { id: "fruit-kindness-07", fruit: "Kindness", prompt: "Do the kitchen after cell even if you didn't eat much.", difficulty: "hard" },
+  { id: "fruit-kindness-08", fruit: "Kindness", prompt: "Spend a Saturday morning on someone else's errand: clinic, printing, or market.", difficulty: "hard" },
+  { id: "fruit-kindness-09", fruit: "Kindness", prompt: "One concrete kindness this week for someone who was unkind to you last month.", difficulty: "hard" },
+  { id: "fruit-kindness-10", fruit: "Kindness", prompt: "Pay a small fare or meal anonymously and leave before the thank-you.", difficulty: "insane" },
+  { id: "fruit-kindness-11", fruit: "Kindness", prompt: "For seven days, one unadvertised kindness a day—keep a private list, not a story.", difficulty: "insane" },
+  { id: "fruit-kindness-12", fruit: "Kindness", prompt: "Be specifically kind this week to a family member who treats your faith as a hobby.", difficulty: "insane" },
+
+  // Goodness — 4 easy, 3 medium, 3 hard, 2 insane
+  { id: "fruit-goodness-01", fruit: "Goodness", prompt: "Confess one good thing God is growing in you.", difficulty: "easy" },
+  { id: "fruit-goodness-02", fruit: "Goodness", prompt: "Choose the honest option in a gray-area story the group invents.", difficulty: "easy" },
+  { id: "fruit-goodness-03", fruit: "Goodness", prompt: "Name one good thing you saw God do in this city this month.", difficulty: "easy" },
+  { id: "fruit-goodness-04", fruit: "Goodness", prompt: "Tell the truth about a small thing tonight you'd usually spin.", difficulty: "easy" },
+  { id: "fruit-goodness-05", fruit: "Goodness", prompt: "Return extra change or a wrong mobile-money send this week if it happens—or tell a time you did.", difficulty: "medium" },
+  { id: "fruit-goodness-06", fruit: "Goodness", prompt: "Refuse a copied assignment or a cooked story about ministry numbers.", difficulty: "medium" },
+  { id: "fruit-goodness-07", fruit: "Goodness", prompt: "Do the right thing when nobody from church will see: queue, exam, till.", difficulty: "medium" },
+  { id: "fruit-goodness-08", fruit: "Goodness", prompt: "Confess a 'good Christian' image that isn't true and drop one piece of it.", difficulty: "hard" },
+  { id: "fruit-goodness-09", fruit: "Goodness", prompt: "Choose goodness over being liked in a group decision this week.", difficulty: "hard" },
+  { id: "fruit-goodness-10", fruit: "Goodness", prompt: "Make right a small wrong—money, words, or credit—before Sunday.", difficulty: "hard" },
+  { id: "fruit-goodness-11", fruit: "Goodness", prompt: "For seven days, tell the unvarnished truth in one daily conversation—kind, not cruel.", difficulty: "insane" },
+  { id: "fruit-goodness-12", fruit: "Goodness", prompt: "Publicly correct a ministry or campus shortcut you used to defend.", difficulty: "insane" },
+
+  // Faithfulness — 3 easy, 4 medium, 3 hard, 2 insane
+  { id: "fruit-faithfulness-01", fruit: "Faithfulness", prompt: "Share a commitment you've kept—and one you want to keep.", difficulty: "easy" },
+  { id: "fruit-faithfulness-02", fruit: "Faithfulness", prompt: "Show up 10 minutes early to the next gathering you already said yes to.", difficulty: "easy" },
+  { id: "fruit-faithfulness-03", fruit: "Faithfulness", prompt: "Name one person you've been a flake to—and one concrete repair.", difficulty: "easy" },
+  { id: "fruit-faithfulness-04", fruit: "Faithfulness", prompt: "Set a 7-day Bible reading micro-goal and tell an accountability partner.", difficulty: "medium" },
+  { id: "fruit-faithfulness-05", fruit: "Faithfulness", prompt: "Put this week's cell, choir, or usher slot in your calendar before you leave.", difficulty: "medium" },
+  { id: "fruit-faithfulness-06", fruit: "Faithfulness", prompt: "Keep a small promise to a child or younger believer this week.", difficulty: "medium" },
+  { id: "fruit-faithfulness-07", fruit: "Faithfulness", prompt: "Finish a half-done serving task you've been meaning to close.", difficulty: "medium" },
+  { id: "fruit-faithfulness-08", fruit: "Faithfulness", prompt: "Tell someone the unglamorous way you stayed when leaving was easier.", difficulty: "hard" },
+  { id: "fruit-faithfulness-09", fruit: "Faithfulness", prompt: "Recommit to a spiritual habit you dropped—first day is tomorrow, not January.", difficulty: "hard" },
+  { id: "fruit-faithfulness-10", fruit: "Faithfulness", prompt: "Stay in a hard conversation or friendship one more week instead of fading.", difficulty: "hard" },
+  { id: "fruit-faithfulness-11", fruit: "Faithfulness", prompt: "For seven days, do the thing you promised God when you felt on fire—when you don't feel it.", difficulty: "insane" },
+  { id: "fruit-faithfulness-12", fruit: "Faithfulness", prompt: "Be faithful in secret: one hidden yes—prayer, giving, or care—every day this week.", difficulty: "insane" },
+
+  // Gentleness — 4 easy, 4 medium, 2 hard, 2 insane
+  { id: "fruit-gentleness-01", fruit: "Gentleness", prompt: "Respond to a tough hypothetical with a gentle reply.", difficulty: "easy" },
+  { id: "fruit-gentleness-02", fruit: "Gentleness", prompt: "Soften your next correction: start with what is true and good.", difficulty: "easy" },
+  { id: "fruit-gentleness-03", fruit: "Gentleness", prompt: "Hold a restless child or teen's attention with kindness, not volume, for one minute.", difficulty: "easy" },
+  { id: "fruit-gentleness-04", fruit: "Gentleness", prompt: "Replay a WhatsApp you sent this week; rewrite one sharper line out loud.", difficulty: "easy" },
+  { id: "fruit-gentleness-05", fruit: "Gentleness", prompt: "Apologize for a small sharpness today or recently, if needed.", difficulty: "medium" },
+  { id: "fruit-gentleness-06", fruit: "Gentleness", prompt: "Practice a gentle no tonight—no essay, no guilt trip.", difficulty: "medium" },
+  { id: "fruit-gentleness-07", fruit: "Gentleness", prompt: "Ask a loud opinion in the room: 'help me understand' instead of 'that's wrong.'", difficulty: "medium" },
+  { id: "fruit-gentleness-08", fruit: "Gentleness", prompt: "Name one way you've been cruel in your self-talk and replace it out loud.", difficulty: "medium" },
+  { id: "fruit-gentleness-09", fruit: "Gentleness", prompt: "Apologize to someone you teased who didn't find it funny.", difficulty: "hard" },
+  { id: "fruit-gentleness-10", fruit: "Gentleness", prompt: "Give hard feedback this week only after prayer, and only in private.", difficulty: "hard" },
+  { id: "fruit-gentleness-11", fruit: "Gentleness", prompt: "For seven days, no sarcastic 'just joking' that lands as a cut.", difficulty: "insane" },
+  { id: "fruit-gentleness-12", fruit: "Gentleness", prompt: "Be gentle with a parent or elder you usually argue with—one conversation, full respect.", difficulty: "insane" },
+
+  // Self-control — 3 easy, 3 medium, 4 hard, 2 insane
+  { id: "fruit-self-control-01", fruit: "Self-control", prompt: "Phone face-down for the next two rounds.", difficulty: "easy" },
+  { id: "fruit-self-control-02", fruit: "Self-control", prompt: "Skip a snack or drink you'd normally take—offer it to someone else.", difficulty: "easy" },
+  { id: "fruit-self-control-03", fruit: "Self-control", prompt: "Take one slow breath before you speak for the rest of this game.", difficulty: "easy" },
+  { id: "fruit-self-control-04", fruit: "Self-control", prompt: "Mute one group chat until morning.", difficulty: "medium" },
+  { id: "fruit-self-control-05", fruit: "Self-control", prompt: "Leave the gathering when you said you would—no extra gossip circle.", difficulty: "medium" },
+  { id: "fruit-self-control-06", fruit: "Self-control", prompt: "Fast one scroll-hole tonight: when you pick up the phone, open Scripture first.", difficulty: "medium" },
+  { id: "fruit-self-control-07", fruit: "Self-control", prompt: "Name the appetite that usually wins at 11pm—food, chat, content—and set a cutoff.", difficulty: "hard" },
+  { id: "fruit-self-control-08", fruit: "Self-control", prompt: "Skip a flirt or situationship text this week that you know isn't honest.", difficulty: "hard" },
+  { id: "fruit-self-control-09", fruit: "Self-control", prompt: "Keep a money boundary you already decided: tithe, savings, or saying no to a flex.", difficulty: "hard" },
+  { id: "fruit-self-control-10", fruit: "Self-control", prompt: "Walk out of a conversation that's turning into a roast of someone not here.", difficulty: "hard" },
+  { id: "fruit-self-control-11", fruit: "Self-control", prompt: "For seven days, screens off 30 minutes before sleep; pray or journal instead.", difficulty: "insane" },
+  { id: "fruit-self-control-12", fruit: "Self-control", prompt: "Tell one trusted person your weakest yes and ask them to check on Friday.", difficulty: "insane" },
 ];

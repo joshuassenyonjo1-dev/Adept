@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check:difficulty": "node --experimental-strip-types src/lib/difficulty.check.ts",
+    "check:catalog": "node --experimental-strip-types src/games/catalog.check.ts"
   },
   "dependencies": {
     "motion": "^13.1.1",

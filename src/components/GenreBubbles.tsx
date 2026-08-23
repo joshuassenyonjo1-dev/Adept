@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import type { Genre } from "@/lib/games";
 import { GENRES } from "@/lib/games";
@@ -28,24 +29,37 @@ export function GenreBubbles({
         const pos = layout[g.id];
         const on = selected.includes(g.id);
         return (
-          <motion.button
+          <span
             key={g.id}
-            type="button"
-            initial={{ scale: 0.6, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: i * 0.05, type: "spring", stiffness: 260, damping: 18 }}
-            whileTap={{ scale: 0.92 }}
-            onClick={() => onToggle(g.id)}
-            style={{ left: pos.x, top: pos.y, width: pos.size, height: pos.size }}
-            className={`absolute flex flex-col items-center justify-center rounded-full border-2 backdrop-blur-md transition ${
-              on
-                ? "border-white bg-violet-500/35 text-white shadow-[0_0_30px_rgba(168,85,247,0.45)]"
-                : "border-white/10 bg-white/5 text-white/70"
-            }`}
+            className="bubble-float absolute"
+            style={
+              {
+                left: pos.x,
+                top: pos.y,
+                width: pos.size,
+                height: pos.size,
+                "--float-delay": `${i * 0.35}s`,
+                "--float-dur": `${5.4 + (i % 3) * 0.8}s`,
+              } as CSSProperties
+            }
           >
-            <span className="text-2xl">{g.emoji}</span>
-            <span className="mt-1 text-xs font-semibold">{g.label}</span>
-          </motion.button>
+            <motion.button
+              type="button"
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: i * 0.05, type: "spring", stiffness: 260, damping: 18 }}
+              whileTap={{ scale: 0.92 }}
+              onClick={() => onToggle(g.id)}
+              className={`flex h-full w-full flex-col items-center justify-center rounded-full border-2 backdrop-blur-md transition ${
+                on
+                  ? "border-white bg-violet-500/35 text-white shadow-[0_0_30px_rgba(168,85,247,0.45)]"
+                  : "border-white/10 bg-white/5 text-white/70"
+              }`}
+            >
+              <span className="text-2xl">{g.emoji}</span>
+              <span className="mt-1 text-xs font-semibold">{g.label}</span>
+            </motion.button>
+          </span>
         );
       })}
     </div>

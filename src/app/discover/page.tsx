@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
+import { motion } from "motion/react";
 import { GAMES } from "@/lib/games";
 import { GameCard } from "@/components/GameCard";
 import { useProfile } from "@/lib/useProfile";
+import { riseItem, staggerShow } from "@/components/motion/enter";
 
 export default function DiscoverPage() {
   const { profile } = useProfile();
@@ -16,26 +18,32 @@ export default function DiscoverPage() {
   const rest = GAMES.filter((g) => g.id !== featured.id);
 
   return (
-    <main className="px-4 pt-12 pb-28 space-y-6">
-      <header>
-        <p className="text-xs uppercase tracking-[0.2em] text-violet-300/80">Discover</p>
-        <h1 className="font-display text-3xl text-white mt-1">Tonight’s table</h1>
-        <p className="text-sm text-white/50 mt-1">
+    <motion.main
+      initial="hidden"
+      animate="show"
+      variants={staggerShow}
+      className="px-4 pt-12 pb-28 space-y-6"
+    >
+      <motion.header variants={riseItem}>
+        <p className="eyebrow">Discover</p>
+        <h1 className="title-hero mt-2 text-[3.15rem] text-white sm:text-6xl">Tonight’s table</h1>
+        <span className="title-rule" />
+        <p className="mt-3 text-sm text-white/50">
           Party games for faith crews — built for Rea’s kind of night.
         </p>
-      </header>
+      </motion.header>
 
-      <section>
-        <p className="mb-3 text-xs uppercase tracking-wider text-white/40">Featured</p>
+      <motion.section variants={riseItem}>
+        <p className="mb-3 eyebrow text-white/40">Featured</p>
         <GameCard game={featured} featured />
-      </section>
+      </motion.section>
 
-      <section className="space-y-4">
-        <p className="text-xs uppercase tracking-wider text-white/40">All games</p>
+      <motion.section variants={riseItem} className="space-y-4">
+        <p className="eyebrow text-white/40">All games</p>
         {rest.map((g) => (
           <GameCard key={g.id} game={g} />
         ))}
-      </section>
-    </main>
+      </motion.section>
+    </motion.main>
   );
 }

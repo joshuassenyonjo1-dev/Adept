@@ -1,10 +1,13 @@
+import type { Difficulty } from "@/lib/difficulty";
+import { TRIVIA_HARD } from "./triviaHard";
+
 export type TriviaItem = {
   id: string;
   question: string;
   answer: string;
   accepted: string[];
   category: string;
-  difficulty: string;
+  difficulty: Difficulty | string;
   verse?: string;
   explanation?: string;
   choices: string[];
@@ -2699,7 +2702,23 @@ const P6: LegacyQ[] = [
   }
 ];
 
-const ALL: LegacyQ[] = [...P1,...P2,...P3,...P4,...P5,...P6];
+const FAMOUS =
+  /first book|last book|first man|first woman|garden of eden|noah|david and goliath|red sea|jesus born|bethlehem|twelve disciple|judas|ten commandment|^who was the first|what is the first|where was jesus born|mary|adam and eve/i;
+const TRICK =
+  /how many|what was the name|which king|what tribe|how old|how long|what wood|what color|whose|what mountain|what city|what did .* use|which psalm|which gospel|which letter|which church|how many years|how many days|how many verses/i;
+const OBSCURE =
+  /dagon|eutychus|methuselah|melchizedek|zerubbabel|artaxerxes|jehoshaphat|habakkuk|obadiah|philemon|onesimus|huldah|jael|ehud|agur|lemuel|malchus|carpus|publius|hadassah|anathoth|tekoa|lo-ruhamah|boanerges|didymus|akeldama|cenchreae/i;
+
+function inferDifficulty(q: LegacyQ): string {
+  if (q.difficulty && q.difficulty !== "easy") return q.difficulty;
+  const blob = `${q.question} ${q.displayAnswer} ${q.verse ?? ""}`;
+  if (OBSCURE.test(blob)) return "insane";
+  if (FAMOUS.test(blob) && !TRICK.test(q.question)) return "easy";
+  if (TRICK.test(q.question)) return "hard";
+  return "medium";
+}
+
+const ALL: LegacyQ[] = [...P1, ...P2, ...P3, ...P4, ...P5, ...P6, ...TRIVIA_HARD];
 
 function uniq(arr: string[]) {
   const s = new Set<string>();
@@ -2728,6 +2747,7 @@ for (const q of ALL) {
 }
 
 export const SCRIPTURE_TRIVIA: TriviaItem[] = ALL.map((q) => {
+  const extra = "choices" in q ? (q as { choices?: string[] }).choices : undefined;
   const pool = uniq((byCat.get(q.category) || []).filter((a) => a.toLowerCase() !== q.displayAnswer.toLowerCase()));
   const distractors = shuffle(pool).slice(0, 3);
   while (distractors.length < 3) distractors.push(`Not ${q.displayAnswer}`);
@@ -2737,10 +2757,10 @@ export const SCRIPTURE_TRIVIA: TriviaItem[] = ALL.map((q) => {
     answer: q.displayAnswer,
     accepted: q.acceptedAnswers,
     category: q.category,
-    difficulty: q.difficulty,
+    difficulty: inferDifficulty(q),
     verse: q.verse,
     explanation: q.explanation,
-    choices: shuffle([q.displayAnswer, ...distractors.slice(0, 3)]),
+    choices: extra && extra.length >= 4 ? shuffle(extra) : shuffle([q.displayAnswer, ...distractors.slice(0, 3)]),
   };
 });
 

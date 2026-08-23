@@ -1,3 +1,5 @@
+import { parseDifficulty, type Difficulty } from "./difficulty";
+
 const KEY = "adept-hub-v1";
 
 export type LibraryStatus = "want" | "played" | null;
@@ -21,6 +23,7 @@ export type ProfileState = {
   scores: Record<string, number>;
   activity: ActivityItem[];
   lastPlayed: Record<string, number>;
+  difficulties: Record<string, Difficulty>;
 };
 
 const defaultState = (): ProfileState => ({
@@ -33,6 +36,7 @@ const defaultState = (): ProfileState => ({
   scores: {},
   activity: [],
   lastPlayed: {},
+  difficulties: {},
 });
 
 function canUse() {
@@ -117,4 +121,16 @@ export function libraryStatus(s: ProfileState, gameId: string): LibraryStatus {
   if (s.played.includes(gameId)) return "played";
   if (s.want.includes(gameId)) return "want";
   return null;
+}
+
+export function getDifficulty(gameId: string, state?: ProfileState): Difficulty {
+  const s = state ?? loadProfile();
+  return parseDifficulty(s.difficulties?.[gameId]);
+}
+
+export function setDifficulty(gameId: string, difficulty: Difficulty) {
+  return updateProfile((s) => ({
+    ...s,
+    difficulties: { ...s.difficulties, [gameId]: difficulty },
+  }));
 }

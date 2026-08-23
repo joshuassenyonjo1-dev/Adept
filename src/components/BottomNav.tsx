@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
 
 const tabs = [
   { href: "/discover", label: "Discover", icon: DiscoverIcon },
@@ -26,12 +27,22 @@ export function BottomNav() {
             <Link
               key={t.href}
               href={t.href}
-              className={`flex flex-col items-center gap-1 min-w-[4.5rem] ${
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center gap-1 min-w-[4.5rem] ${
                 active ? "text-violet-300" : "text-white/45"
               }`}
             >
-              <Icon active={active} />
-              <span className="text-[10px] font-medium tracking-wide">{t.label}</span>
+              {active ? (
+                <motion.span
+                  layoutId="nav-glow"
+                  className="nav-glow pointer-events-none absolute -inset-1.5 rounded-2xl bg-violet-500/15"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                />
+              ) : null}
+              <span className="relative">
+                <Icon active={active} />
+              </span>
+              <span className="relative text-[10px] font-medium tracking-wide">{t.label}</span>
             </Link>
           );
         })}

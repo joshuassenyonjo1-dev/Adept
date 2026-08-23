@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { useProfile } from "@/lib/useProfile";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { riseItem, staggerShow } from "@/components/motion/enter";
 
 export default function HomePage() {
   const { profile, hydrated } = useProfile();
@@ -16,29 +17,23 @@ export default function HomePage() {
   }, [hydrated, profile.onboarded, router]);
 
   return (
-    <main className="flex min-h-[100dvh] flex-col justify-between px-6 pb-10 pt-16">
-      <div>
-        <motion.p
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="font-display text-6xl tracking-tight text-white"
-        >
-          Adept
-        </motion.p>
-        <motion.p
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.12 }}
-          className="mt-3 max-w-[18rem] text-lg text-white/65 leading-snug"
-        >
+    <motion.main
+      initial="hidden"
+      animate="show"
+      variants={staggerShow}
+      className="flex min-h-[100dvh] flex-col justify-between px-6 pb-10 pt-16"
+    >
+      <motion.div variants={riseItem}>
+        <p className="eyebrow">Faith crews</p>
+        <p className="title-hero mt-2 text-7xl text-white sm:text-8xl">Adept</p>
+        <span className="title-rule" />
+        <p className="mt-4 max-w-[18rem] text-lg text-white/65 leading-snug">
           Faith party games that actually slap — for cells, youth nights, and Rea energy.
-        </motion.p>
-      </div>
+        </p>
+      </motion.div>
 
       <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.2 }}
+        variants={riseItem}
         className="floaty relative my-10 aspect-[4/5] w-full overflow-hidden rounded-[36px] border border-white/10"
         style={{
           background:
@@ -47,22 +42,22 @@ export default function HomePage() {
       >
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-center">
           <span className="text-6xl">⚡</span>
-          <p className="font-display text-3xl text-white">15 games. One hub.</p>
+          <p className="title-hero text-4xl text-white">50 games. One hub.</p>
           <p className="text-sm text-white/55">Offline after first load. How-to on every game.</p>
         </div>
       </motion.div>
 
-      <div className="flex items-center justify-between gap-3">
+      <motion.div variants={riseItem} className="flex items-center justify-between gap-3">
         <Link href="/discover" className="text-sm text-white/50 px-2">
           Skip
         </Link>
         <Link
           href="/onboarding"
-          className="rounded-full bg-violet-500 px-8 py-3.5 font-semibold text-white shadow-lg shadow-violet-500/40"
+          className="btn-play rounded-full bg-violet-500 px-8 py-3.5 font-semibold text-white shadow-lg shadow-violet-500/40"
         >
           Continue →
         </Link>
-      </div>
-    </main>
+      </motion.div>
+    </motion.main>
   );
 }

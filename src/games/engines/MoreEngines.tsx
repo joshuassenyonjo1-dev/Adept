@@ -9,6 +9,13 @@ import { TIMELINE_EVENTS } from "@/games/content/timeline";
 import { WORSHIP_TUNES } from "@/games/content/worshipTunes";
 import { BLITZ_CARDS } from "@/games/content/blitz";
 import { CHARADES } from "@/games/content/charades";
+import {
+  DIFFICULTY_RULES,
+  filterByDifficulty,
+  nextStreak,
+  scoreCorrect,
+  type Difficulty,
+} from "@/lib/difficulty";
 
 function ScoreDone({
   score,
@@ -34,31 +41,106 @@ function ScoreDone({
   );
 }
 
-export function ProverbsEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(PROVERBS_RACE, 12), []);
+function Hud({
+  i,
+  total,
+  score,
+  streak,
+  seconds,
+  timed,
+}: {
+  i: number;
+  total: number;
+  score: number;
+  streak: number;
+  seconds: number;
+  timed: boolean;
+}) {
+  return (
+    <p className="text-xs text-white/50">
+      {i + 1}/{total} · {score} pts
+      {streak > 1 ? ` · ×${streak}` : ""}
+      {timed ? ` · ${seconds}s` : ""}
+    </p>
+  );
+}
+
+function useCardTimer(
+  enabled: boolean,
+  seconds: number,
+  key: number,
+  onExpire: () => void,
+) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    setLeft(seconds);
+  }, [key, seconds]);
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => {
+      setLeft((s) => {
+        if (s > 1) return s - 1;
+        window.setTimeout(onExpire, 0);
+        return 0;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [enabled, key]);
+  return left;
+}
+
+type EngineProps = { onComplete: (s: number) => void; difficulty?: Difficulty };
+
+export function ProverbsEngine({
+  onComplete,
+  difficulty = "medium",
+  items = PROVERBS_RACE,
+  label = "wisdom points",
+}: EngineProps & { items?: { start: string; end: string; ref: string; difficulty?: string }[]; label?: string }) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(items, difficulty), [items, difficulty]);
+  const deck = useMemo(() => pickN(pool, rules.roundSize), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
 
   const p = deck[i];
   const options = useMemo(() => {
     if (!p) return [] as string[];
     const wrong = pickN(
-      PROVERBS_RACE.filter((x) => x.end !== p.end).map((x) => x.end),
+      pool.filter((x) => x.end !== p.end).map((x) => x.end),
       3,
     );
     return shuffle([p.end, ...wrong]);
-  }, [p]);
+  }, [p, pool]);
+
+  const expire = () => {
+    if (picked || i >= deck.length) return;
+    resolve(null);
+  };
+  const seconds = useCardTimer(rules.timed && !picked, rules.seconds, i, expire);
+
+  const resolve = (o: string | null) => {
+    if (picked) return;
+    setPicked(o ?? "—");
+    const ok = o === p.end;
+    const next = nextStreak(streak, ok);
+    if (ok) setScore((s) => s + scoreCorrect(difficulty, next));
+    setStreak(next);
+    setTimeout(() => {
+      setPicked(null);
+      setI((x) => x + 1);
+    }, 600);
+  };
 
   if (i >= deck.length) {
-    return <ScoreDone score={score} label="wisdom points" onComplete={onComplete} />;
+    return <ScoreDone score={score} label={`${rules.label} ${label}`} onComplete={onComplete} />;
   }
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-white/50">
-        {i + 1}/{deck.length} · {score} pts
-      </p>
+      <Hud i={i} total={deck.length} score={score} streak={streak} seconds={seconds} timed={rules.timed} />
       <div className="rounded-3xl bg-white/5 border border-white/10 p-5">
         <p className="text-lg text-white font-semibold">{p.start}</p>
         <p className="text-sm text-violet-300 mt-2">…finish it</p>
@@ -69,16 +151,9 @@ export function ProverbsEngine({ onComplete }: { onComplete: (s: number) => void
             key={o}
             type="button"
             disabled={!!picked}
-            onClick={() => {
-              setPicked(o);
-              if (o === p.end) setScore((s) => s + 10);
-              setTimeout(() => {
-                setPicked(null);
-                setI((x) => x + 1);
-              }, 600);
-            }}
+            onClick={() => resolve(o)}
             className={`rounded-2xl px-4 py-3 text-left text-sm border ${
-              picked === o && o === p.end
+              picked && o === p.end
                 ? "border-emerald-400 bg-emerald-500/30"
                 : picked === o
                   ? "border-rose-400 bg-rose-500/20"
@@ -94,32 +169,62 @@ export function ProverbsEngine({ onComplete }: { onComplete: (s: number) => void
   );
 }
 
-export function QuotesEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(FAITH_QUOTES, 12), []);
+export function QuotesEngine({
+  onComplete,
+  difficulty = "medium",
+  items = FAITH_QUOTES,
+  label = "quote points",
+}: EngineProps & { items?: { text: string; source: string; kind: string; difficulty?: string }[]; label?: string }) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(items, difficulty), [items, difficulty]);
+  const deck = useMemo(() => pickN(pool, rules.roundSize), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  if (i >= deck.length) {
-    return <ScoreDone score={score} label="quote points" onComplete={onComplete} />;
-  }
+
   const q = deck[i];
-  const options = shuffle(
-    Array.from(
-      new Set([
-        q.source,
-        ...pickN(
-          FAITH_QUOTES.filter((x) => x.source !== q.source).map((x) => x.source),
-          3,
-        ),
-      ]),
-    ),
-  ).slice(0, 4);
+  const options = useMemo(() => {
+    if (!q) return [] as string[];
+    return shuffle(
+      Array.from(
+        new Set([
+          q.source,
+          ...pickN(
+            pool.filter((x) => x.source !== q.source).map((x) => x.source),
+            3,
+          ),
+        ]),
+      ),
+    ).slice(0, 4);
+  }, [q, pool]);
+
+  const expire = () => {
+    if (picked || i >= deck.length) return;
+    resolve(null);
+  };
+  const seconds = useCardTimer(rules.timed && !picked, rules.seconds, i, expire);
+
+  const resolve = (o: string | null) => {
+    if (picked || !q) return;
+    setPicked(o ?? "—");
+    const ok = o === q.source;
+    const next = nextStreak(streak, ok);
+    if (ok) setScore((s) => s + scoreCorrect(difficulty, next));
+    setStreak(next);
+    setTimeout(() => {
+      setPicked(null);
+      setI((x) => x + 1);
+    }, 600);
+  };
+
+  if (i >= deck.length) {
+    return <ScoreDone score={score} label={`${rules.label} ${label}`} onComplete={onComplete} />;
+  }
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-white/50">
-        {i + 1}/{deck.length} · {score} pts
-      </p>
+      <Hud i={i} total={deck.length} score={score} streak={streak} seconds={seconds} timed={rules.timed} />
       <blockquote className="rounded-3xl bg-white/5 border border-white/10 p-5 text-white text-lg leading-snug">
         “{q.text}”
       </blockquote>
@@ -129,16 +234,9 @@ export function QuotesEngine({ onComplete }: { onComplete: (s: number) => void }
             key={o}
             type="button"
             disabled={!!picked}
-            onClick={() => {
-              setPicked(o);
-              if (o === q.source) setScore((s) => s + 10);
-              setTimeout(() => {
-                setPicked(null);
-                setI((x) => x + 1);
-              }, 600);
-            }}
+            onClick={() => resolve(o)}
             className={`rounded-2xl px-4 py-3 text-left text-sm border ${
-              picked === o && o === q.source
+              picked && o === q.source
                 ? "border-emerald-400 bg-emerald-500/30"
                 : picked === o
                   ? "border-rose-400 bg-rose-500/20"
@@ -153,20 +251,57 @@ export function QuotesEngine({ onComplete }: { onComplete: (s: number) => void }
   );
 }
 
-export function ParableEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(PARABLES, 8), []);
+export function ParableEngine({
+  onComplete,
+  difficulty = "medium",
+  items = PARABLES,
+  label = "parable points",
+}: EngineProps & { items?: { title: string; summary: string; clues: string[]; difficulty?: string }[]; label?: string }) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(items, difficulty), [items, difficulty]);
+  const deck = useMemo(() => pickN(pool, Math.min(rules.roundSize, 12)), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [showRetell, setShowRetell] = useState(false);
 
-  if (i >= deck.length) {
-    return <ScoreDone score={score} label="parable points" onComplete={onComplete} />;
-  }
+  const clueCount = difficulty === "insane" ? 1 : difficulty === "hard" ? 2 : 4;
   const p = deck[i];
-  const titles = shuffle(
-    Array.from(new Set([p.title, ...pickN(PARABLES.map((x) => x.title), 3)])),
-  ).slice(0, 4);
+  const titles = useMemo(() => {
+    if (!p) return [] as string[];
+    return shuffle(
+      Array.from(new Set([p.title, ...pickN(items.map((x) => x.title), 3)])),
+    ).slice(0, 4);
+  }, [p, items]);
+
+  const expire = () => {
+    if (picked || showRetell || i >= deck.length) return;
+    resolve(null);
+  };
+  const seconds = useCardTimer(rules.timed && !picked && !showRetell, rules.seconds, i, expire);
+
+  const resolve = (t: string | null) => {
+    if (picked || !p) return;
+    setPicked(t ?? "—");
+    const ok = t === p.title;
+    const next = nextStreak(streak, ok);
+    if (ok) {
+      setScore((s) => s + scoreCorrect(difficulty, next));
+      setStreak(next);
+      setTimeout(() => setShowRetell(true), 400);
+    } else {
+      setStreak(0);
+      setTimeout(() => {
+        setPicked(null);
+        setI((x) => x + 1);
+      }, 600);
+    }
+  };
+
+  if (i >= deck.length) {
+    return <ScoreDone score={score} label={`${rules.label} ${label}`} onComplete={onComplete} />;
+  }
 
   if (showRetell) {
     return (
@@ -195,12 +330,10 @@ export function ParableEngine({ onComplete }: { onComplete: (s: number) => void 
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-white/50">
-        {i + 1}/{deck.length} · {score} pts
-      </p>
+      <Hud i={i} total={deck.length} score={score} streak={streak} seconds={seconds} timed={rules.timed} />
       <div className="rounded-3xl bg-white/5 border border-white/10 p-5 space-y-2">
         <p className="text-xs uppercase text-violet-300">Clues</p>
-        {p.clues.map((c) => (
+        {p.clues.slice(0, clueCount).map((c) => (
           <p key={c} className="text-white/90">
             · {c}
           </p>
@@ -212,20 +345,9 @@ export function ParableEngine({ onComplete }: { onComplete: (s: number) => void 
             key={t}
             type="button"
             disabled={!!picked}
-            onClick={() => {
-              setPicked(t);
-              if (t === p.title) {
-                setScore((s) => s + 10);
-                setTimeout(() => setShowRetell(true), 400);
-              } else {
-                setTimeout(() => {
-                  setPicked(null);
-                  setI((x) => x + 1);
-                }, 600);
-              }
-            }}
+            onClick={() => resolve(t)}
             className={`rounded-2xl px-4 py-3 text-left text-sm border ${
-              picked === t && t === p.title
+              picked && t === p.title
                 ? "border-emerald-400 bg-emerald-500/30"
                 : picked === t
                   ? "border-rose-400 bg-rose-500/20"
@@ -240,8 +362,15 @@ export function ParableEngine({ onComplete }: { onComplete: (s: number) => void 
   );
 }
 
-export function TimelineEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const events = useMemo(() => pickN(TIMELINE_EVENTS, 6), []);
+export function TimelineEngine({
+  onComplete,
+  difficulty = "medium",
+  items = TIMELINE_EVENTS,
+}: EngineProps & { items?: { title: string; order: number; blurb: string; difficulty?: string }[] }) {
+  const count = difficulty === "easy" ? 5 : difficulty === "medium" ? 6 : difficulty === "hard" ? 8 : 10;
+  const pool = useMemo(() => filterByDifficulty(items, difficulty), [items, difficulty]);
+  const source = pool.length >= count ? pool : items;
+  const events = useMemo(() => pickN(source, count), [source, count]);
   const correctOrder = useMemo(
     () => [...events].sort((a, b) => a.order - b.order).map((e) => e.title),
     [events],
@@ -249,12 +378,17 @@ export function TimelineEngine({ onComplete }: { onComplete: (s: number) => void
   const [order, setOrder] = useState(() => shuffle(events.map((e) => e.title)));
   const [submitted, setSubmitted] = useState(false);
 
-  const score = order.reduce((acc, title, idx) => acc + (title === correctOrder[idx] ? 10 : 0), 0);
+  const hits = order.reduce((acc, title, idx) => acc + (title === correctOrder[idx] ? 1 : 0), 0);
+  const score = hits * scoreCorrect(difficulty, hits > 1 ? hits : 1);
 
   if (submitted) {
     return (
       <div className="space-y-4">
-        <ScoreDone score={score} label={`of ${events.length * 10} possible`} onComplete={onComplete} />
+        <ScoreDone
+          score={score}
+          label={`${hits}/${events.length} in place · ${DIFFICULTY_RULES[difficulty].label}`}
+          onComplete={onComplete}
+        />
         <div className="rounded-2xl bg-white/5 p-4 text-sm text-white/60 space-y-1">
           <p className="text-white/80 font-medium">Correct order</p>
           {correctOrder.map((t, i) => (
@@ -277,7 +411,9 @@ export function TimelineEngine({ onComplete }: { onComplete: (s: number) => void
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-white/60">Earliest → latest. Use arrows to reorder.</p>
+      <p className="text-sm text-white/60">
+        Earliest → latest. {count} events · {DIFFICULTY_RULES[difficulty].label}.
+      </p>
       <div className="space-y-2">
         {order.map((title, idx) => {
           const ev = events.find((e) => e.title === title)!;
@@ -289,7 +425,7 @@ export function TimelineEngine({ onComplete }: { onComplete: (s: number) => void
               <span className="text-white/40 text-xs w-5">{idx + 1}</span>
               <div className="flex-1">
                 <p className="text-white font-medium text-sm">{title}</p>
-                <p className="text-white/40 text-xs">{ev.blurb}</p>
+                {difficulty === "easy" ? <p className="text-white/40 text-xs">{ev.blurb}</p> : null}
               </div>
               <div className="flex flex-col gap-1">
                 <button type="button" className="text-white/50 px-2" onClick={() => move(idx, -1)}>
@@ -314,43 +450,82 @@ export function TimelineEngine({ onComplete }: { onComplete: (s: number) => void
   );
 }
 
-export function WorshipEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(WORSHIP_TUNES, 10), []);
+export function WorshipEngine({ onComplete, difficulty = "medium" }: EngineProps) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(WORSHIP_TUNES, difficulty), [difficulty]);
+  const deck = useMemo(() => pickN(pool, rules.roundSize), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [hint, setHint] = useState(1);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [guess, setGuess] = useState("");
   const [msg, setMsg] = useState("");
+  const maxHint = difficulty === "insane" ? 1 : difficulty === "hard" ? 2 : 3;
 
-  if (i >= deck.length) {
-    return <ScoreDone score={score} label="worship points" onComplete={onComplete} />;
-  }
+  const expire = () => {
+    if (i >= deck.length || msg === "Yes!") return;
+    skip();
+  };
+  const seconds = useCardTimer(rules.timed && msg !== "Yes!", rules.seconds, i, expire);
+
   const t = deck[i];
   const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+  const advance = (ok: boolean, pts: number) => {
+    const next = nextStreak(streak, ok);
+    if (ok) setScore((s) => s + pts);
+    setStreak(next);
+    setTimeout(() => {
+      setI((x) => x + 1);
+      setHint(1);
+      setGuess("");
+      setMsg("");
+    }, 500);
+  };
+
+  const skip = () => {
+    setMsg(t?.title ?? "");
+    setStreak(0);
+    setTimeout(() => {
+      setI((x) => x + 1);
+      setHint(1);
+      setGuess("");
+      setMsg("");
+    }, 800);
+  };
+
   const submit = () => {
-    if (normalize(guess).includes(normalize(t.title).slice(0, 6)) || normalize(guess) === normalize(t.title)) {
-      setScore((s) => s + (hint === 1 ? 15 : hint === 2 ? 10 : 5));
+    if (!t) return;
+    const g = normalize(guess);
+    const title = normalize(t.title);
+    const ok =
+      difficulty === "insane" || difficulty === "hard"
+        ? g === title || title.startsWith(g) && g.length >= 8
+        : g.includes(title.slice(0, 6)) || g === title;
+    if (ok && g.length > 2) {
+      const pts = scoreCorrect(difficulty, streak + 1) + (hint === 1 ? 5 : hint === 2 ? 2 : 0);
       setMsg("Yes!");
-      setTimeout(() => {
-        setI((x) => x + 1);
-        setHint(1);
-        setGuess("");
-        setMsg("");
-      }, 500);
+      advance(true, pts);
     } else {
       setMsg("Not quite — try another hint or guess again.");
     }
   };
 
+  if (i >= deck.length) {
+    return <ScoreDone score={score} label={`${rules.label} worship points`} onComplete={onComplete} />;
+  }
+
+  const hintText =
+    hint === 1 ? t.hint1 : hint === 2 ? t.hint2 : t.title.split(" ").map((w, idx) => (idx === 0 ? w : "____")).join(" ");
+
   return (
     <div className="space-y-4">
-      <p className="text-xs text-white/50">
-        {i + 1}/{deck.length} · {score} pts
-      </p>
+      <Hud i={i} total={deck.length} score={score} streak={streak} seconds={seconds} timed={rules.timed} />
       <div className="rounded-3xl bg-white/5 border border-white/10 p-5 space-y-3">
-        <p className="text-xs text-violet-300">Hint {hint}</p>
-        <p className="text-white text-lg">“{hint === 1 ? t.hint1 : hint === 2 ? t.hint2 : t.title.split(" ").map((w, idx) => (idx === 0 ? w : "____")).join(" ")}”</p>
+        <p className="text-xs text-violet-300">
+          Hint {hint}/{maxHint}
+        </p>
+        <p className="text-white text-lg">“{hintText}”</p>
       </div>
       <input
         value={guess}
@@ -361,7 +536,7 @@ export function WorshipEngine({ onComplete }: { onComplete: (s: number) => void 
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => setHint((h) => Math.min(3, h + 1))}
+          onClick={() => setHint((h) => Math.min(maxHint, h + 1))}
           className="flex-1 rounded-2xl bg-white/10 py-3 text-sm"
         >
           More hint
@@ -370,32 +545,30 @@ export function WorshipEngine({ onComplete }: { onComplete: (s: number) => void 
           Guess
         </button>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          setMsg(t.title);
-          setTimeout(() => {
-            setI((x) => x + 1);
-            setHint(1);
-            setGuess("");
-            setMsg("");
-          }, 800);
-        }}
-        className="w-full text-sm text-white/40"
-      >
-        Reveal & skip
-      </button>
+      {rules.skipAllowed ? (
+        <button type="button" onClick={skip} className="w-full text-sm text-white/40">
+          Reveal & skip
+        </button>
+      ) : null}
       {msg ? <p className="text-sm text-violet-200">{msg}</p> : null}
     </div>
   );
 }
 
-export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(CHARADES, 12), []);
+export function CharadesEngine({
+  onComplete,
+  difficulty = "medium",
+  items = CHARADES,
+}: EngineProps & { items?: { prompt: string; category: string; difficulty?: string }[] }) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(items, difficulty), [items, difficulty]);
+  const deck = useMemo(() => pickN(pool, rules.roundSize), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [score, setScore] = useState(0);
-  const [seconds, setSeconds] = useState(60);
+  const [streak, setStreak] = useState(0);
+  const timerSecs = difficulty === "easy" ? 60 : difficulty === "medium" ? 45 : difficulty === "hard" ? 30 : 20;
+  const [seconds, setSeconds] = useState(timerSecs);
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
@@ -413,9 +586,18 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
   }, [running, i]);
 
   if (i >= deck.length) {
-    return <ScoreDone score={score} label="charades points" onComplete={onComplete} />;
+    return <ScoreDone score={score} label={`${rules.label} charades points`} onComplete={onComplete} />;
   }
   const c = deck[i];
+
+  const next = (got: boolean) => {
+    const st = nextStreak(streak, got);
+    if (got) setScore((s) => s + scoreCorrect(difficulty, st));
+    setStreak(st);
+    setRevealed(false);
+    setRunning(false);
+    setI((x) => x + 1);
+  };
 
   return (
     <div className="space-y-4">
@@ -424,7 +606,7 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
           Card {i + 1}/{deck.length}
         </span>
         <span>
-          {score} pts · {seconds}s
+          {score} pts{streak > 1 ? ` · ×${streak}` : ""} · {seconds}s
         </span>
       </div>
       {!revealed ? (
@@ -432,7 +614,7 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
           type="button"
           onClick={() => {
             setRevealed(true);
-            setSeconds(60);
+            setSeconds(timerSecs);
             setRunning(true);
           }}
           className="w-full rounded-3xl bg-white/5 border border-white/10 py-16 text-white/70"
@@ -441,7 +623,9 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
         </button>
       ) : (
         <div className="rounded-3xl bg-violet-500/20 border border-violet-300/30 p-6 text-center space-y-2">
-          <p className="text-xs uppercase text-violet-200">{c.category} · {c.difficulty}</p>
+          <p className="text-xs uppercase text-violet-200">
+            {c.category} · {c.difficulty}
+          </p>
           <p className="font-display text-3xl text-white">{c.prompt}</p>
           <p className="text-sm text-white/50">Act it out — no words!</p>
         </div>
@@ -449,25 +633,12 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => {
-            setScore((s) => s + 1);
-            setRevealed(false);
-            setRunning(false);
-            setI((x) => x + 1);
-          }}
+          onClick={() => next(true)}
           className="rounded-2xl bg-emerald-500/80 py-3 font-semibold"
         >
           Got it!
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setRevealed(false);
-            setRunning(false);
-            setI((x) => x + 1);
-          }}
-          className="rounded-2xl bg-white/10 py-3"
-        >
+        <button type="button" onClick={() => next(false)} className="rounded-2xl bg-white/10 py-3">
           Skip
         </button>
       </div>
@@ -475,21 +646,45 @@ export function CharadesEngine({ onComplete }: { onComplete: (s: number) => void
   );
 }
 
-export function BlitzEngine({ onComplete }: { onComplete: (s: number) => void }) {
-  const deck = useMemo(() => pickN(BLITZ_CARDS, 14), []);
+export function BlitzEngine({ onComplete, difficulty = "medium" }: EngineProps) {
+  const rules = DIFFICULTY_RULES[difficulty];
+  const pool = useMemo(() => filterByDifficulty(BLITZ_CARDS, difficulty), [difficulty]);
+  const deck = useMemo(() => pickN(pool, rules.roundSize), [pool, rules.roundSize]);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
 
+  const expire = () => {
+    if (i >= deck.length) return;
+    miss();
+  };
+  const seconds = useCardTimer(rules.timed, rules.seconds, i, expire);
+
+  const scored = () => {
+    const next = nextStreak(streak, true);
+    setScore((s) => s + scoreCorrect(difficulty, next));
+    setStreak(next);
+    setShowAnswer(false);
+    setI((x) => x + 1);
+  };
+
+  const miss = () => {
+    setStreak(0);
+    setShowAnswer(false);
+    setI((x) => x + 1);
+  };
+
   if (i >= deck.length) {
-    return <ScoreDone score={score} label="blitz points" onComplete={onComplete} />;
+    return <ScoreDone score={score} label={`${rules.label} blitz points`} onComplete={onComplete} />;
   }
   const card = deck[i];
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-white/50">
-        {i + 1}/{deck.length} · {score} pts · {card.type.toUpperCase()}
+        {i + 1}/{deck.length} · {score} pts{streak > 1 ? ` · ×${streak}` : ""} · {card.type.toUpperCase()}
+        {rules.timed ? ` · ${seconds}s` : ""}
       </p>
       <div className="rounded-3xl border border-violet-400/40 bg-gradient-to-br from-violet-600/40 to-fuchsia-700/20 p-6 min-h-40 flex items-center justify-center">
         <p className="font-display text-2xl text-white text-center leading-snug">{card.prompt}</p>
@@ -498,35 +693,22 @@ export function BlitzEngine({ onComplete }: { onComplete: (s: number) => void })
         <p className="text-center text-violet-200">Answer: {card.answer}</p>
       ) : null}
       <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setShowAnswer(true)}
-          className="rounded-2xl bg-white/10 py-3 text-sm"
-        >
+        <button type="button" onClick={() => setShowAnswer(true)} className="rounded-2xl bg-white/10 py-3 text-sm">
           Reveal
         </button>
         <button
           type="button"
-          onClick={() => {
-            setScore((s) => s + 10);
-            setShowAnswer(false);
-            setI((x) => x + 1);
-          }}
+          onClick={scored}
           className="rounded-2xl bg-emerald-500/80 py-3 text-sm font-semibold"
         >
           Scored!
         </button>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          setShowAnswer(false);
-          setI((x) => x + 1);
-        }}
-        className="w-full text-sm text-white/40"
-      >
-        Miss / skip
-      </button>
+      {rules.skipAllowed ? (
+        <button type="button" onClick={miss} className="w-full text-sm text-white/40">
+          Miss / skip
+        </button>
+      ) : null}
     </div>
   );
 }

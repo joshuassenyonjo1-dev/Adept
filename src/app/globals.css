@@ -19,31 +19,234 @@ body {
   font-family: var(--font-outfit), system-ui, sans-serif;
 }
 
-.font-display {
+.font-display,
+.title-hero {
   font-family: var(--font-fraunces), Georgia, serif;
   font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 40, "WONK" 1;
 }
 
+.title-hero {
+  letter-spacing: -0.045em;
+  line-height: 0.88;
+  text-wrap: balance;
+}
+
+.eyebrow {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, #c4b5fd 80%, white);
+}
+
+.title-rule {
+  display: block;
+  width: 4.5rem;
+  height: 2px;
+  margin-top: 0.85rem;
+  background: linear-gradient(90deg, #c4b5fd, transparent);
+  transform-origin: left;
+  animation: rule-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* --- atmosphere (transform/opacity only) --- */
 .atmosphere {
   pointer-events: none;
   position: fixed;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124, 58, 237, 0.35), transparent 55%),
-    radial-gradient(ellipse 60% 40% at 100% 40%, rgba(236, 72, 153, 0.12), transparent 50%),
-    radial-gradient(ellipse 50% 30% at 0% 80%, rgba(56, 189, 248, 0.1), transparent 45%),
-    #050505;
-  animation: drift 18s ease-in-out infinite alternate;
+  overflow: hidden;
+  contain: paint;
 }
 
-@keyframes drift {
-  from {
-    filter: hue-rotate(0deg);
-  }
-  to {
-    filter: hue-rotate(18deg);
-  }
+.atmosphere-wash {
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -8%, rgba(124, 58, 237, 0.38), transparent 55%),
+    radial-gradient(ellipse 55% 40% at 108% 42%, rgba(236, 72, 153, 0.14), transparent 50%),
+    radial-gradient(ellipse 50% 32% at -8% 86%, rgba(56, 189, 248, 0.11), transparent 45%),
+    #050505;
+  animation: wash-drift 22s ease-in-out infinite alternate;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform, opacity;
+}
+
+.orb-a {
+  width: 42vmax;
+  height: 42vmax;
+  left: -12%;
+  top: 8%;
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.28), transparent 68%);
+  animation: orb-a 18s ease-in-out infinite alternate;
+}
+
+.orb-b {
+  width: 34vmax;
+  height: 34vmax;
+  right: -10%;
+  top: 38%;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.18), transparent 70%);
+  animation: orb-b 24s ease-in-out infinite alternate;
+}
+
+.orb-c {
+  width: 28vmax;
+  height: 28vmax;
+  left: 28%;
+  bottom: -16%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.12), transparent 68%);
+  animation: orb-c 20s ease-in-out infinite alternate;
+}
+
+.shaft {
+  position: absolute;
+  width: 22%;
+  height: 160%;
+  top: -30%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(196, 181, 253, 0.07) 42%,
+    rgba(255, 255, 255, 0.04) 50%,
+    transparent 70%
+  );
+  transform: rotate(18deg);
+  animation: shaft-drift 16s ease-in-out infinite alternate;
+}
+
+.shaft-a {
+  left: 18%;
+}
+
+.shaft-b {
+  left: 58%;
+  animation-duration: 21s;
+  animation-delay: -6s;
+  transform: rotate(24deg);
+}
+
+.particle {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.35;
+  box-shadow: 0 0 8px rgba(196, 181, 253, 0.7);
+  animation: particle-drift 12s ease-in-out infinite;
+}
+
+.film-grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("/noise.svg");
+  background-size: 180px;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  animation: grain-shift 8s steps(6) infinite;
+}
+
+/* --- page enter --- */
+.page-enter {
+  animation: page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* --- living cards --- */
+.game-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  transform: perspective(920px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transform-style: preserve-3d;
+  transition: transform 160ms ease-out;
+}
+
+.game-card:hover,
+.game-card:focus-within {
+  will-change: transform;
+}
+
+.game-card:active {
+  transform: perspective(920px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.985);
+}
+
+.card-glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 18%),
+    rgba(255, 255, 255, 0.2),
+    transparent 42%
+  );
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.game-card:hover .card-glare {
+  opacity: 1;
+}
+
+.card-featured {
+  animation: card-breathe 3.4s ease-in-out infinite;
+}
+
+.card-featured::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--card-accent, #a855f7) 45%, transparent),
+    0 18px 50px color-mix(in oklab, var(--card-accent, #a855f7) 22%, transparent);
+  animation: glow-pulse 3.2s ease-in-out infinite;
+}
+
+.row-lift {
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.row-lift:hover,
+.row-lift:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.22);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.row-lift:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* --- bubbles / chrome --- */
+.bubble-float {
+  animation: bubble-float var(--float-dur, 6s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
+.nav-glow {
+  box-shadow: 0 0 24px rgba(167, 139, 250, 0.28);
+}
+
+.btn-play {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-play::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 60%
+  );
+  transform: translateX(-130%);
+  animation: sheen 3.6s ease-in-out 1.2s infinite;
 }
 
 .glass-panel {
@@ -51,6 +254,170 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+}
+
+.floaty {
+  animation: floaty 4s ease-in-out infinite;
+}
+
+/* --- play countdown --- */
+.count-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 5, 5, 0.55);
+  backdrop-filter: blur(8px);
+}
+
+.count-num {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: clamp(5.5rem, 28vw, 9rem);
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  color: #fff;
+  text-shadow:
+    0 0 40px rgba(168, 85, 247, 0.75),
+    0 0 90px rgba(236, 72, 153, 0.35);
+}
+
+.play-shell {
+  animation: page-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes wash-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(0, -2.4%, 0) scale(1.04);
+  }
+}
+
+@keyframes orb-a {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.85;
+  }
+  to {
+    transform: translate3d(10%, 8%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes orb-b {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-12%, -6%, 0);
+  }
+}
+
+@keyframes orb-c {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(6%, -10%, 0);
+  }
+}
+
+@keyframes shaft-drift {
+  from {
+    transform: rotate(18deg) translate3d(0, 0, 0);
+    opacity: 0.55;
+  }
+  to {
+    transform: rotate(18deg) translate3d(18%, 4%, 0);
+    opacity: 0.95;
+  }
+}
+
+@keyframes particle-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translate3d(12px, -28px, 0);
+    opacity: 0.7;
+  }
+}
+
+@keyframes grain-shift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-2%, 1%, 0);
+  }
+  40% {
+    transform: translate3d(1%, -2%, 0);
+  }
+  60% {
+    transform: translate3d(-1%, 2%, 0);
+  }
+  80% {
+    transform: translate3d(2%, -1%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes rule-in {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes glow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes card-breathe {
+  0%,
+  100% {
+    transform: perspective(920px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: perspective(920px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes bubble-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
 }
 
 @keyframes floaty {
@@ -63,6 +430,44 @@ body {
   }
 }
 
-.floaty {
-  animation: floaty 4s ease-in-out infinite;
+@keyframes sheen {
+  0%,
+  72% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere-wash,
+  .orb,
+  .shaft,
+  .particle,
+  .film-grain,
+  .page-enter,
+  .title-rule,
+  .card-featured,
+  .card-featured::after,
+  .bubble-float,
+  .floaty,
+  .btn-play::after,
+  .play-shell {
+    animation: none !important;
+  }
+
+  .game-card,
+  .game-card:active,
+  .row-lift,
+  .row-lift:hover,
+  .row-lift:active,
+  .row-lift:focus-visible {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .card-glare {
+    display: none;
+  }
 }

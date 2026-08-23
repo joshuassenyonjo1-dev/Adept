@@ -24,24 +24,6 @@ const rooms: Record<string, RoomData> = {};
 // Active WebSocket connection registry
 const clients: Map<WebSocket, { roomId: string; playerId: string; deviceName: string; isHost: boolean }> = new Map();
 
-// Pending submission adjudication structure for fair latency window
-interface PendingSubmission {
-  playerId: string;
-  deviceName: string;
-  answerText: string;
-  clientTrueTimeMs: number;
-  serverReceivedAt: number;
-  ws: WebSocket;
-}
-
-interface RoomAdjudication {
-  timer: NodeJS.Timeout | null;
-  candidates: PendingSubmission[];
-  roundQuestionId: string;
-}
-
-const roomAdjudications: Record<string, RoomAdjudication> = {};
-
 function getConnectedPlayers(roomId: string, scores: Record<string, { deviceName: string; score: number; wins: number }> = {}): PlayerInfo[] {
   const map = new Map<string, PlayerInfo>();
   clients.forEach((info, ws) => {
@@ -140,84 +122,6 @@ function broadcastToRoom(roomId: string, message: WSMessage) {
       ws.send(payloadStr);
     }
   });
-}
-
-// Finalize round winner fairly based on smallest synchronized true typing time
-function finalizeRoundWinner(cleanRoomId: string) {
-  const adjudication = roomAdjudications[cleanRoomId];
-  if (!adjudication) return;
-  adjudication.timer = null;
-
-  const room = rooms[cleanRoomId];
-  if (!room || room.state !== 'ACTIVE_ROUND' || !room.currentQuestion) {
-    adjudication.candidates = [];
-    return;
-  }
-
-  const candidates = adjudication.candidates;
-  if (candidates.length === 0) return;
-
-  // Sort candidates by verified client typing speed (lowest timeTakenMs wins)
-  candidates.sort((a, b) => {
-    if (a.clientTrueTimeMs !== b.clientTrueTimeMs) {
-      return a.clientTrueTimeMs - b.clientTrueTimeMs;
-    }
-    return a.serverReceivedAt - b.serverReceivedAt;
-  });
-
-  const winnerCandidate = candidates[0];
-  const { playerId, deviceName, answerText, clientTrueTimeMs } = winnerCandidate;
-
-  if (!room.scores) room.scores = {};
-  const currentScore = room.scores[playerId]?.score || 0;
-  const currentWins = room.scores[playerId]?.wins || 0;
-  const newScore = currentScore + 1;
-  const newWins = currentWins + 1;
-
-  room.scores[playerId] = {
-    deviceName: deviceName || 'Smartphone',
-    score: newScore,
-    wins: newWins,
-    lastWinAt: Date.now(),
-  };
-
-  syncRoomState(room);
-
-  // Transition room state to ROUND_OVER
-  room.state = 'ROUND_OVER';
-  const winnerData = {
-    id: playerId,
-    deviceName: deviceName || 'Smartphone',
-    timeTakenMs: clientTrueTimeMs,
-    answerText,
-    score: newScore,
-    wins: newWins,
-  };
-
-  room.winnerNotice = {
-    winner: winnerData,
-    question: room.currentQuestion,
-  };
-
-  room.lastResult = {
-    question: room.currentQuestion,
-    winner: winnerData,
-    submissionsCount: candidates.length,
-    timeElapsedMs: clientTrueTimeMs,
-  };
-
-  // Broadcast winner to all clients
-  broadcastToRoom(cleanRoomId, {
-    type: 'ROUND_WINNER',
-    payload: {
-      room,
-      winner: winnerData,
-      question: room.currentQuestion,
-    },
-  });
-
-  // Clear adjudication candidates
-  adjudication.candidates = [];
 }
 
 // API Routes
@@ -437,62 +341,67 @@ async function startServer() {
               return;
             }
 
-            const { answerText, playerId, deviceName, clientTrueTimeMs } = payload || {};
+            const { answerText, playerId, deviceName } = payload;
             const isCorrect = checkAnswer(answerText, room.currentQuestion.acceptedAnswers);
-            const serverNow = Date.now();
-            const rawServerElapsed = serverNow - room.questionStartTime;
+            const timeTakenMs = Date.now() - room.questionStartTime;
 
-            // Compute validated reaction time:
-            // If client sent an offset-synchronized clientTrueTimeMs, sanity-check it against server bounds.
-            let adjudicatedTimeMs = rawServerElapsed;
-            if (
-              typeof clientTrueTimeMs === 'number' &&
-              clientTrueTimeMs > 200 &&
-              clientTrueTimeMs <= rawServerElapsed + 150
-            ) {
-              adjudicatedTimeMs = Math.round(clientTrueTimeMs);
-            }
+            if (isCorrect) {
+              if (!room.scores) room.scores = {};
+              const currentScore = room.scores[playerId]?.score || 0;
+              const currentWins = room.scores[playerId]?.wins || 0;
+              const newScore = currentScore + 1;
+              const newWins = currentWins + 1;
 
-            if (!isCorrect) {
-              // Send wrong feedback to this phone
+              room.scores[playerId] = {
+                deviceName: deviceName || 'Smartphone',
+                score: newScore,
+                wins: newWins,
+                lastWinAt: Date.now(),
+              };
+
+              syncRoomState(room);
+
+              // Winner! First correct answer wins the round
+              room.state = 'ROUND_OVER';
+              const winnerData = {
+                id: playerId,
+                deviceName: deviceName || 'Smartphone',
+                timeTakenMs,
+                answerText,
+                score: newScore,
+                wins: newWins,
+              };
+
+              room.winnerNotice = {
+                winner: winnerData,
+                question: room.currentQuestion,
+              };
+
+              room.lastResult = {
+                question: room.currentQuestion,
+                winner: winnerData,
+                submissionsCount: 1,
+                timeElapsedMs: timeTakenMs,
+              };
+
+              // Broadcast Winner to all room participants instantly
+              broadcastToRoom(cleanRoomId, {
+                type: 'ROUND_WINNER',
+                payload: {
+                  room,
+                  winner: winnerData,
+                  question: room.currentQuestion,
+                },
+              });
+            } else {
+              // Send individual wrong feedback to this phone only
               ws.send(
                 JSON.stringify({
                   type: 'ANSWER_RESULT',
                   payload: { isCorrect: false, answerText },
                 })
               );
-              return;
             }
-
-            // Correct answer received!
-            const currentQId = room.currentQuestion.id;
-            if (!roomAdjudications[cleanRoomId] || roomAdjudications[cleanRoomId].roundQuestionId !== currentQId) {
-              roomAdjudications[cleanRoomId] = {
-                timer: null,
-                candidates: [],
-                roundQuestionId: currentQId,
-              };
-            }
-
-            const adjudication = roomAdjudications[cleanRoomId];
-            adjudication.candidates.push({
-              playerId,
-              deviceName: deviceName || 'Smartphone',
-              answerText,
-              clientTrueTimeMs: adjudicatedTimeMs,
-              serverReceivedAt: serverNow,
-              ws,
-            });
-
-            // If a window is already open, collect additional submissions during the fair window
-            if (adjudication.timer) {
-              return;
-            }
-
-            // Open a 280ms fair arrival grace window to collect any simultaneous/near-simultaneous correct submissions
-            adjudication.timer = setTimeout(() => {
-              finalizeRoundWinner(cleanRoomId);
-            }, 280);
             break;
           }
 
@@ -637,16 +546,7 @@ async function startServer() {
           }
 
           case 'PING': {
-            const { clientTimestamp } = payload || {};
-            ws.send(
-              JSON.stringify({
-                type: 'PONG',
-                payload: {
-                  clientTimestamp: clientTimestamp || null,
-                  serverTimestamp: Date.now(),
-                },
-              })
-            );
+            ws.send(JSON.stringify({ type: 'PONG' }));
             break;
           }
         }

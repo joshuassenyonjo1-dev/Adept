@@ -83,8 +83,6 @@ export function useGameSocket({
   const myPlayerIdRef = useRef<string>(myPlayerId);
   const currentDeviceNameRef = useRef<string>(currentDeviceName);
   const isDeliberatelyDisconnectedRef = useRef<boolean>(false);
-  const clockOffsetMsRef = useRef<number>(0);
-  const roundLocalStartTimeRef = useRef<number | null>(null);
 
   isHostRef.current = isHost;
   roomIdRef.current = roomId;
@@ -97,18 +95,6 @@ export function useGameSocket({
   const sendMessage = useCallback((msg: WSMessage) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify(msg));
-    }
-  }, []);
-
-  // Periodic NTP Clock Sync ping
-  const sendSyncPing = useCallback(() => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(
-        JSON.stringify({
-          type: 'PING',
-          payload: { clientTimestamp: Date.now() },
-        })
-      );
     }
   }, []);
 
@@ -129,14 +115,6 @@ export function useGameSocket({
 
         ws.onopen = () => {
           if (!isMounted || isDeliberatelyDisconnectedRef.current) return;
-          // Trigger immediate clock sync on open
-          ws.send(
-            JSON.stringify({
-              type: 'PING',
-              payload: { clientTimestamp: Date.now() },
-            })
-          );
-
           // For host or players with pin, join immediately
           if (isHostRef.current || gamePinRef.current) {
             ws.send(
@@ -174,12 +152,6 @@ export function useGameSocket({
                 setRoomState(roomData);
                 setConnected(true);
                 setIsInvalidPin(false);
-
-                if (roomData.state === 'ACTIVE_ROUND' && roomData.questionStartTime) {
-                  roundLocalStartTimeRef.current = Date.now();
-                } else if (roomData.state !== 'ACTIVE_ROUND') {
-                  roundLocalStartTimeRef.current = null;
-                }
 
                 if (roomData.countdown !== undefined) {
                   setCountdown(roomData.countdown);
@@ -223,18 +195,6 @@ export function useGameSocket({
               }
 
               case 'PONG': {
-                const { clientTimestamp, serverTimestamp } = data.payload || {};
-                if (clientTimestamp && serverTimestamp) {
-                  const now = Date.now();
-                  const rtt = Math.max(0, now - clientTimestamp);
-                  // Cristian's Algorithm offset: ServerTime - (ClientSendTime + RTT/2)
-                  const estimatedServerTimeAtSend = serverTimestamp - rtt / 2;
-                  const calculatedOffset = estimatedServerTimeAtSend - clientTimestamp;
-                  // Smooth with moving average
-                  clockOffsetMsRef.current = clockOffsetMsRef.current === 0
-                    ? calculatedOffset
-                    : Math.round(clockOffsetMsRef.current * 0.7 + calculatedOffset * 0.3);
-                }
                 break;
               }
             }
@@ -275,17 +235,12 @@ export function useGameSocket({
 
     connectWebSocket();
 
-    // Heartbeat ping interval to keep connection alive and refine clock offset
+    // Heartbeat ping interval to keep connection alive
     const pingInterval = setInterval(() => {
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(
-          JSON.stringify({
-            type: 'PING',
-            payload: { clientTimestamp: Date.now() },
-          })
-        );
+        socketRef.current.send(JSON.stringify({ type: 'PING' }));
       }
-    }, 10000);
+    }, 15000);
 
     return () => {
       isMounted = false;
@@ -372,19 +327,6 @@ export function useGameSocket({
     (answerText: string) => {
       if (!myPlayerId) return;
       setLastAnswerStatus(null);
-
-      // Calculate precision reaction time using clock-offset synchronization
-      const now = Date.now();
-      let clientTrueTimeMs: number | undefined;
-
-      if (roomState?.questionStartTime) {
-        // Synchronized client timestamp: local time + offset - server question start time
-        const syncedClientNow = now + clockOffsetMsRef.current;
-        clientTrueTimeMs = Math.max(10, syncedClientNow - roomState.questionStartTime);
-      } else if (roundLocalStartTimeRef.current) {
-        clientTrueTimeMs = Math.max(10, now - roundLocalStartTimeRef.current);
-      }
-
       sendMessage({
         type: 'SUBMIT_ANSWER',
         roomId: (roomId || 'MAIN').toUpperCase(),
@@ -393,11 +335,10 @@ export function useGameSocket({
           playerId: myPlayerId,
           deviceName: currentDeviceName,
           answerText,
-          clientTrueTimeMs,
         },
       });
     },
-    [roomId, myPlayerId, currentDeviceName, roomState?.questionStartTime, sendMessage]
+    [roomId, myPlayerId, currentDeviceName, sendMessage]
   );
 
   // Player Action: Update Device Name
@@ -417,14 +358,6 @@ export function useGameSocket({
     },
     [roomId, myPlayerId, sendMessage]
   );
-
-  const disconnect = useCallback(() => {
-    setIsDeliberatelyDisconnected(true);
-    isDeliberatelyDisconnectedRef.current = true;
-    if (socketRef.current) {
-      socketRef.current.close();
-    }
-  }, []);
 
   const reconnect = useCallback((newRoomId?: string, enteredPin?: string) => {
     if (newRoomId) {
@@ -467,7 +400,6 @@ export function useGameSocket({
     isInvalidPin,
     clearInvalidPin,
     reconnect,
-    disconnect,
     roomState,
     myPlayerId,
     currentDeviceName,

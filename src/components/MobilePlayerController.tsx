@@ -9,7 +9,6 @@ import {
   Edit2,
   Check,
   Loader2,
-  LogOut,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useGameSocket } from '../hooks/useGameSocket';
@@ -48,7 +47,6 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     isInvalidPin,
     clearInvalidPin,
     reconnect,
-    disconnect,
     roomState,
     myPlayerId,
     currentDeviceName,
@@ -196,7 +194,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
             type GAME PIN to reconnect
           </p>
 
-          <form onSubmit={handlePinSubmit} className="w-full" id="reconnect-pin-form" autoComplete="off">
+          <form onSubmit={handlePinSubmit} className="w-full" id="reconnect-pin-form">
             <motion.div
               key={shakeKey}
               initial={{ x: 0 }}
@@ -206,17 +204,9 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
             >
               <input
                 type="text"
-                name="game_pin_code"
                 inputMode="text"
                 maxLength={8}
                 autoFocus
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck="false"
-                data-form-type="other"
-                data-lpignore="true"
-                data-1p-ignore="true"
                 id="reconnect-pin-input"
                 value={pinInput}
                 onChange={(e) => {
@@ -245,7 +235,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   if (!pinVerified) {
     return (
       <div className="h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none">
-        <form onSubmit={handlePinSubmit} className="w-full max-w-sm" id="pin-prompt-form" autoComplete="off">
+        <form onSubmit={handlePinSubmit} className="w-full max-w-sm" id="pin-prompt-form">
           <motion.div
             key={shakeKey}
             initial={{ x: 0 }}
@@ -255,17 +245,9 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
           >
             <input
               type="text"
-              name="game_pin_prompt"
               inputMode="text"
               maxLength={8}
               autoFocus
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck="false"
-              data-form-type="other"
-              data-lpignore="true"
-              data-1p-ignore="true"
               id="pin-entry-input"
               value={pinInput}
               onChange={(e) => {
@@ -301,20 +283,9 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
           <span className="flex items-center gap-2">
             <Trophy className="w-6 h-6 text-orange-500" /> WINNER
           </span>
-          <div className="flex items-center gap-3">
-            <span className="text-white text-[18px]">
-              {currentDeviceName}
-            </span>
-            <button
-              type="button"
-              onClick={disconnect}
-              aria-label="Disconnect"
-              id="winner-disconnect-btn"
-              className="p-1 text-neutral-400 hover:text-red-400 active:text-red-500 transition-colors cursor-pointer bg-transparent border-0 outline-none"
-            >
-              <LogOut className="w-5 h-5" />
-            </button>
-          </div>
+          <span className="text-white text-[18px]">
+            {currentDeviceName}
+          </span>
         </div>
 
         {/* Main Winner Showcase */}
@@ -361,17 +332,9 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
         <div className="flex items-center gap-2">
           <Smartphone className="w-5 h-5 text-orange-500 shrink-0" />
           {editingDeviceName ? (
-            <form onSubmit={handleSaveDeviceName} className="flex items-center gap-1.5" autoComplete="off">
+            <form onSubmit={handleSaveDeviceName} className="flex items-center gap-1.5">
               <input
                 type="text"
-                name="device_alias"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck="false"
-                data-form-type="other"
-                data-lpignore="true"
-                data-1p-ignore="true"
                 value={deviceNameInput}
                 onChange={(e) => setDeviceNameInput(e.target.value)}
                 className="bg-neutral-900 border border-orange-500 text-white text-[14px] px-2 py-0.5 rounded focus:outline-none w-32 font-bold"
@@ -398,23 +361,12 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
           )}
         </div>
 
-        {/* Header Right: Mode Indicator & Disconnect Icon */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-[14px] font-extrabold text-neutral-400">
-              {modeInfo.name}
-            </span>
-            <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-orange-500' : 'bg-red-500'}`} />
-          </div>
-          <button
-            type="button"
-            onClick={disconnect}
-            aria-label="Disconnect"
-            id="mobile-disconnect-btn"
-            className="p-1 text-neutral-400 hover:text-red-400 active:text-red-500 transition-colors cursor-pointer bg-transparent border-0 outline-none"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
+        {/* Mode Indicator */}
+        <div className="flex items-center gap-2.5">
+          <span className="text-[14px] font-extrabold text-neutral-400">
+            {modeInfo.name}
+          </span>
+          <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-orange-500' : 'bg-red-500'}`} />
         </div>
       </header>
 
@@ -453,27 +405,21 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
         {(roomState?.state === 'COUNTDOWN' || roomState?.state === 'ACTIVE_ROUND') && (
           <div className="space-y-4">
             {/* Answer Typing Form */}
-            <form onSubmit={handleSubmitAnswer} className="space-y-3" id="mobile-answer-form" autoComplete="off">
+            <form onSubmit={handleSubmitAnswer} className="space-y-3" id="mobile-answer-form">
               <input
                 ref={inputRef}
                 type="text"
-                name="game_answer_field"
                 inputMode={isWordCount ? 'numeric' : 'text'}
                 pattern={isWordCount ? '[0-9]*' : undefined}
                 enterKeyHint="send"
-                autoCapitalize="none"
+                autoCapitalize={isWordCount ? 'none' : 'sentences'}
                 autoCorrect="off"
-                autoComplete="off"
                 spellCheck="false"
-                data-form-type="other"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-private="true"
-                aria-autocomplete="none"
                 id="mobile-answer-input"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
                 placeholder={isWordCount ? 'Enter count...' : 'Enter answer...'}
+                autoComplete="off"
                 className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 text-white text-[20px] font-bold placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner"
               />
 

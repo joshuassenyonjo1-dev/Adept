@@ -6,8 +6,9 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { BIBLICAL_QUESTION_BANK, getFilteredQuestions } from './src/data/biblicalQuestions';
+import { getQuestionForMode } from './src/data/allGameModes';
 import { checkAnswer } from './src/utils/answerChecker';
-import { RoomData, WSMessage, TriviaQuestion, Category, Difficulty, PlayerInfo } from './src/types';
+import { RoomData, WSMessage, TriviaQuestion, Category, Difficulty, PlayerInfo, GameMode } from './src/types';
 
 const app = express();
 app.use(express.json());
@@ -17,33 +18,54 @@ const PORT = 3000;
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const ai = geminiApiKey ? new GoogleGenAI({ apiKey: geminiApiKey }) : null;
 
-// Server state store (Room data stays extremely lightweight for 300+ phone performance)
+// Server In-Memory Room Store (Instant 0-quota Kahoot Engine)
 const rooms: Record<string, RoomData> = {};
 
-// Active WebSocket connection info
+// Active WebSocket connection registry
 const clients: Map<WebSocket, { roomId: string; playerId: string; deviceName: string; isHost: boolean }> = new Map();
 
-function getConnectedPlayers(roomId: string): PlayerInfo[] {
+function getConnectedPlayers(roomId: string, scores: Record<string, { deviceName: string; score: number; wins: number }> = {}): PlayerInfo[] {
   const map = new Map<string, PlayerInfo>();
   clients.forEach((info, ws) => {
     if (info.roomId === roomId && !info.isHost && ws.readyState === WebSocket.OPEN) {
-      map.set(info.playerId, { id: info.playerId, deviceName: info.deviceName });
+      const scoreData = scores[info.playerId] || { score: 0, wins: 0 };
+      map.set(info.playerId, {
+        id: info.playerId,
+        deviceName: info.deviceName,
+        score: scoreData.score || 0,
+        wins: scoreData.wins || 0,
+      });
     }
   });
   return Array.from(map.values());
 }
 
+function countActivePlayers(roomId: string): number {
+  const uniquePlayerIds = new Set<string>();
+  clients.forEach((info, ws) => {
+    if (info.roomId === roomId && !info.isHost && ws.readyState === WebSocket.OPEN) {
+      uniquePlayerIds.add(info.playerId);
+    }
+  });
+  return uniquePlayerIds.size;
+}
+
 function syncRoomState(room: RoomData) {
-  room.activePlayerCount = countActivePlayers(room.code);
-  room.players = getConnectedPlayers(room.code);
+  room.players = getConnectedPlayers(room.code, room.scores || {});
+  room.activePlayerCount = room.players.length;
+  room.leaderboard = [...room.players]
+    .sort((a, b) => (b.score || 0) - (a.score || 0))
+    .map((p, idx) => ({ ...p, rank: idx + 1 }));
 }
 
 function getOrCreateRoom(roomId: string = 'MAIN'): RoomData {
-  if (!rooms[roomId]) {
-    rooms[roomId] = {
-      code: roomId,
+  const cleanId = (roomId || 'MAIN').toUpperCase();
+  if (!rooms[cleanId]) {
+    rooms[cleanId] = {
+      code: cleanId,
       state: 'LOBBY',
       hostReady: false,
+      gameMode: 'TRIVIA',
       currentQuestion: null,
       currentQuestionIndex: -1,
       totalQuestions: BIBLICAL_QUESTION_BANK.length,
@@ -51,42 +73,32 @@ function getOrCreateRoom(roomId: string = 'MAIN'): RoomData {
       roundDurationSeconds: 25,
       activePlayerCount: 0,
       players: [],
+      leaderboard: [],
+      scores: {},
+      usedQuestionIds: [],
       lastResult: null,
+      winnerNotice: null,
+      countdown: null,
+      countdownEndsAt: null,
       category: 'ALL',
       difficulty: 'easy',
       useAiQuestions: false,
+      currentSessionId: Date.now().toString(),
     };
   }
-  syncRoomState(rooms[roomId]);
-  return rooms[roomId];
-}
-
-// Calculate total non-host clients connected
-function countActivePlayers(roomId: string): number {
-  let count = 0;
-  clients.forEach((info, ws) => {
-    if (info.roomId === roomId && !info.isHost && ws.readyState === WebSocket.OPEN) {
-      count++;
-    }
-  });
-  return count;
+  syncRoomState(rooms[cleanId]);
+  return rooms[cleanId];
 }
 
 // Broadcast lightweight message to all room clients
 function broadcastToRoom(roomId: string, message: WSMessage) {
+  const cleanId = (roomId || 'MAIN').toUpperCase();
   const payloadStr = JSON.stringify(message);
   clients.forEach((info, ws) => {
-    if (info.roomId === roomId && ws.readyState === WebSocket.OPEN) {
+    if (info.roomId === cleanId && ws.readyState === WebSocket.OPEN) {
       ws.send(payloadStr);
     }
   });
-}
-
-function pickNextQuestion(room: RoomData): TriviaQuestion {
-  const pool = getFilteredQuestions(room.category, room.difficulty);
-  const nextIdx = (room.currentQuestionIndex + 1) % pool.length;
-  room.currentQuestionIndex = nextIdx;
-  return pool[nextIdx];
 }
 
 // API Routes
@@ -154,17 +166,32 @@ async function startServer() {
       try {
         const msg: WSMessage = JSON.parse(data.toString());
         const { type, payload, senderId, roomId = 'MAIN' } = msg;
-        const room = getOrCreateRoom(roomId);
+        const cleanRoomId = (roomId || 'MAIN').toUpperCase();
+        const room = getOrCreateRoom(cleanRoomId);
 
         switch (type) {
           case 'JOIN_ROOM': {
             const { deviceName = 'Phone Client', isHost = false } = payload || {};
             const playerId = senderId || 'p-' + Math.random().toString(36).substring(2, 8);
 
-            clients.set(ws, { roomId, playerId, deviceName, isHost });
+            // Clean up any stale prior connection for the exact same socket, host, or player in this room
+            clients.forEach((existingInfo, existingWs) => {
+              if (
+                existingWs !== ws &&
+                existingInfo.roomId === cleanRoomId &&
+                ((isHost && existingInfo.isHost) || (!isHost && !existingInfo.isHost && existingInfo.playerId === playerId))
+              ) {
+                try {
+                  existingWs.close(1000, 'SUPERSEDED');
+                } catch (e) {}
+                clients.delete(existingWs);
+              }
+            });
+
+            clients.set(ws, { roomId: cleanRoomId, playerId, deviceName, isHost });
             syncRoomState(room);
 
-            // Send confirmation & full room state back
+            // Send confirmation & full room state back to joining client
             ws.send(
               JSON.stringify({
                 type: 'ROOM_STATE',
@@ -173,8 +200,8 @@ async function startServer() {
               })
             );
 
-            // Broadcast updated active count to room
-            broadcastToRoom(roomId, {
+            // Broadcast updated active count and player list to all devices in the room
+            broadcastToRoom(cleanRoomId, {
               type: 'ROOM_STATE',
               payload: room,
             });
@@ -182,31 +209,55 @@ async function startServer() {
           }
 
           case 'HOST_READY': {
+            const mode = room.gameMode || 'TRIVIA';
+            const usedList = room.usedQuestionIds || [];
+            const { question, nextIndex } = getQuestionForMode(
+              mode,
+              room.category || 'ALL',
+              room.difficulty || 'easy',
+              room.currentQuestion?.id,
+              usedList
+            );
+
             room.hostReady = true;
             room.state = 'COUNTDOWN';
+            room.currentQuestion = question;
+            room.currentQuestionIndex = nextIndex;
+            room.usedQuestionIds = [...usedList, question.id];
+            room.winnerNotice = null;
             room.lastResult = null;
-            room.currentQuestion = pickNextQuestion(room);
-            room.activePlayerCount = countActivePlayers(roomId);
+            room.countdown = 'READY';
 
-            broadcastToRoom(roomId, {
+            const countdownEndsAt = Date.now() + 4200;
+            room.countdownEndsAt = countdownEndsAt;
+
+            broadcastToRoom(cleanRoomId, {
               type: 'ROOM_STATE',
               payload: room,
             });
 
-            // Start 3 second countdown sequence
+            // Countdown sequence
             let count = 3;
             const timer = setInterval(() => {
+              if (room.state !== 'COUNTDOWN') {
+                clearInterval(timer);
+                return;
+              }
+
               if (count > 0) {
-                broadcastToRoom(roomId, {
-                  type: 'START_COUNTDOWN',
-                  payload: { count },
+                room.countdown = count;
+                broadcastToRoom(cleanRoomId, {
+                  type: 'ROOM_STATE',
+                  payload: room,
                 });
                 count--;
               } else {
                 clearInterval(timer);
                 room.state = 'ACTIVE_ROUND';
+                room.countdown = null;
+                room.countdownEndsAt = null;
                 room.questionStartTime = Date.now();
-                broadcastToRoom(roomId, {
+                broadcastToRoom(cleanRoomId, {
                   type: 'ROOM_STATE',
                   payload: room,
                 });
@@ -227,50 +278,55 @@ async function startServer() {
             const timeTakenMs = Date.now() - room.questionStartTime;
 
             if (isCorrect) {
-              // Winner! Increment score and update leaderboard
-              const existingPlayer = room.players.find((p) => p.id === playerId);
-              let newScore = 1;
-              let newWins = 1;
-              if (existingPlayer) {
-                existingPlayer.score = (existingPlayer.score || 0) + 1;
-                existingPlayer.wins = (existingPlayer.wins || 0) + 1;
-                newScore = existingPlayer.score;
-                newWins = existingPlayer.wins;
-              }
+              if (!room.scores) room.scores = {};
+              const currentScore = room.scores[playerId]?.score || 0;
+              const currentWins = room.scores[playerId]?.wins || 0;
+              const newScore = currentScore + 1;
+              const newWins = currentWins + 1;
 
-              // Recalculate leaderboard rankings
-              room.leaderboard = [...room.players]
-                .sort((a, b) => (b.score || 0) - (a.score || 0))
-                .map((p, idx) => ({ ...p, rank: idx + 1 }));
+              room.scores[playerId] = {
+                deviceName: deviceName || 'Smartphone',
+                score: newScore,
+                wins: newWins,
+                lastWinAt: Date.now(),
+              };
+
+              syncRoomState(room);
 
               // Winner! First correct answer wins the round
               room.state = 'ROUND_OVER';
+              const winnerData = {
+                id: playerId,
+                deviceName: deviceName || 'Smartphone',
+                timeTakenMs,
+                answerText,
+                score: newScore,
+                wins: newWins,
+              };
+
+              room.winnerNotice = {
+                winner: winnerData,
+                question: room.currentQuestion,
+              };
 
               room.lastResult = {
                 question: room.currentQuestion,
-                winner: {
-                  id: playerId,
-                  deviceName: deviceName || 'Smartphone',
-                  timeTakenMs,
-                  answerText,
-                  score: newScore,
-                  wins: newWins,
-                },
+                winner: winnerData,
                 submissionsCount: 1,
                 timeElapsedMs: timeTakenMs,
               };
 
-              // Broadcast Winner!
-              broadcastToRoom(roomId, {
+              // Broadcast Winner to all room participants instantly
+              broadcastToRoom(cleanRoomId, {
                 type: 'ROUND_WINNER',
                 payload: {
                   room,
-                  winner: room.lastResult.winner,
+                  winner: winnerData,
                   question: room.currentQuestion,
                 },
               });
             } else {
-              // Send individual wrong feedback
+              // Send individual wrong feedback to this phone only
               ws.send(
                 JSON.stringify({
                   type: 'ANSWER_RESULT',
@@ -282,17 +338,88 @@ async function startServer() {
           }
 
           case 'NEXT_ROUND': {
-            const { category, difficulty, useAiQuestions } = payload || {};
+            const { category, difficulty, useAiQuestions, targetMode } = payload || {};
+            if (targetMode) room.gameMode = targetMode as GameMode;
             if (category) room.category = category as Category;
             if (difficulty) room.difficulty = difficulty as Difficulty;
             if (useAiQuestions !== undefined) room.useAiQuestions = useAiQuestions;
 
-            room.state = 'LOBBY';
-            room.hostReady = false;
-            room.lastResult = null;
-            room.activePlayerCount = countActivePlayers(roomId);
+            const mode = room.gameMode || 'TRIVIA';
+            const usedList = room.usedQuestionIds || [];
+            const { question, nextIndex } = getQuestionForMode(
+              mode,
+              room.category || 'ALL',
+              room.difficulty || 'easy',
+              room.currentQuestion?.id,
+              usedList
+            );
 
-            broadcastToRoom(roomId, {
+            room.state = 'COUNTDOWN';
+            room.currentQuestion = question;
+            room.currentQuestionIndex = nextIndex;
+            room.usedQuestionIds = [...usedList, question.id];
+            room.winnerNotice = null;
+            room.lastResult = null;
+            room.countdown = 'READY';
+
+            const countdownEndsAt = Date.now() + 4200;
+            room.countdownEndsAt = countdownEndsAt;
+
+            broadcastToRoom(cleanRoomId, {
+              type: 'ROOM_STATE',
+              payload: room,
+            });
+
+            let count = 3;
+            const timer = setInterval(() => {
+              if (room.state !== 'COUNTDOWN') {
+                clearInterval(timer);
+                return;
+              }
+
+              if (count > 0) {
+                room.countdown = count;
+                broadcastToRoom(cleanRoomId, {
+                  type: 'ROOM_STATE',
+                  payload: room,
+                });
+                count--;
+              } else {
+                clearInterval(timer);
+                room.state = 'ACTIVE_ROUND';
+                room.countdown = null;
+                room.countdownEndsAt = null;
+                room.questionStartTime = Date.now();
+                broadcastToRoom(cleanRoomId, {
+                  type: 'ROOM_STATE',
+                  payload: room,
+                });
+              }
+            }, 1000);
+            break;
+          }
+
+          case 'SET_GAME_MODE': {
+            const { mode } = payload || {};
+            if (mode) {
+              room.gameMode = mode as GameMode;
+              broadcastToRoom(cleanRoomId, {
+                type: 'ROOM_STATE',
+                payload: room,
+              });
+            }
+            break;
+          }
+
+          case 'SKIP_TO_MODES': {
+            room.state = 'MODE_SELECT';
+            room.hostReady = false;
+            room.currentQuestion = null;
+            room.currentQuestionIndex = -1;
+            room.winnerNotice = null;
+            room.lastResult = null;
+            room.countdown = null;
+            broadcastToRoom(cleanRoomId, {
               type: 'ROOM_STATE',
               payload: room,
             });
@@ -300,16 +427,52 @@ async function startServer() {
           }
 
           case 'RESET_GAME': {
+            // Send DISCONNECT signal to all connected phone clients so they do not auto-reconnect
+            clients.forEach((info, clientWs) => {
+              if (info.roomId === cleanRoomId && !info.isHost) {
+                try {
+                  clientWs.send(
+                    JSON.stringify({
+                      type: 'DISCONNECT',
+                      payload: { reason: 'GAME_RESET' },
+                    })
+                  );
+                  clientWs.close(1000, 'GAME_RESET');
+                } catch (e) {}
+                clients.delete(clientWs);
+              }
+            });
+
             room.state = 'LOBBY';
             room.hostReady = false;
+            room.currentQuestion = null;
             room.currentQuestionIndex = -1;
+            room.winnerNotice = null;
             room.lastResult = null;
-            room.activePlayerCount = countActivePlayers(roomId);
+            room.countdown = null;
+            room.scores = {};
+            room.usedQuestionIds = [];
+            room.currentSessionId = Date.now().toString();
+            syncRoomState(room);
 
-            broadcastToRoom(roomId, {
+            broadcastToRoom(cleanRoomId, {
               type: 'ROOM_STATE',
               payload: room,
             });
+            break;
+          }
+
+          case 'UPDATE_DEVICE_NAME': {
+            const { newDeviceName } = payload || {};
+            const info = clients.get(ws);
+            if (info && newDeviceName) {
+              info.deviceName = newDeviceName;
+              syncRoomState(room);
+              broadcastToRoom(cleanRoomId, {
+                type: 'ROOM_STATE',
+                payload: room,
+              });
+            }
             break;
           }
 
@@ -319,18 +482,19 @@ async function startServer() {
           }
         }
       } catch (e) {
-        console.error('WS error:', e);
+        console.error('WS message error:', e);
       }
     });
 
     ws.on('close', () => {
       const info = clients.get(ws);
       if (info) {
-        const room = rooms[info.roomId];
+        const cleanRoomId = info.roomId;
+        const room = rooms[cleanRoomId];
         clients.delete(ws);
         if (room) {
           syncRoomState(room);
-          broadcastToRoom(info.roomId, {
+          broadcastToRoom(cleanRoomId, {
             type: 'ROOM_STATE',
             payload: room,
           });
@@ -366,8 +530,9 @@ async function startServer() {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
+    console.log(`Kahoot-style live game server running on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer();
+

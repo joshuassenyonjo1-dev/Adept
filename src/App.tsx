@@ -7,34 +7,30 @@ import { CameraQrScanner } from './components/CameraQrScanner';
 import { getHostRoomCode, getPlayerRoomCode } from './utils/roomCode';
 
 export default function App() {
-  const [isMobileMode, setIsMobileMode] = useState<boolean>(false);
-  const [roomCode, setRoomCode] = useState<string>('');
+  const [isMobileMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const searchParams = new URLSearchParams(window.location.search);
+    const mode = searchParams.get('mode');
+    return mode === 'player' || searchParams.get('player') === 'true';
+  });
 
-  useEffect(() => {
-    // Definitive URL Routing:
-    // 1. Scanning the QR code embeds ?mode=player (and the room code) -> Opens Mobile Player.
-    // 2. Base link (https://adept-gy7c.onrender.com) or any link without ?mode=player -> Opens Big Screen Host.
+  const [roomCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'MAIN';
     const searchParams = new URLSearchParams(window.location.search);
     const mode = searchParams.get('mode');
     const paramRoom = searchParams.get('room');
     const isPlayerParam = mode === 'player' || searchParams.get('player') === 'true';
-
     if (isPlayerParam) {
-      setIsMobileMode(true);
-      const targetRoom = paramRoom || getPlayerRoomCode();
-      setRoomCode(targetRoom);
-    } else {
-      setIsMobileMode(false);
-      const hostCode = getHostRoomCode();
-      setRoomCode(hostCode);
+      return (paramRoom || getPlayerRoomCode() || 'MAIN').toUpperCase();
     }
-  }, []);
+    return getHostRoomCode().toUpperCase();
+  });
 
   if (isMobileMode) {
-    return <MobilePlayerController roomCode={roomCode || undefined} />;
+    return <MobilePlayerController roomCode={roomCode} />;
   }
 
-  return <BigScreenHost roomCode={roomCode || undefined} />;
+  return <BigScreenHost roomCode={roomCode} />;
 }
 
 

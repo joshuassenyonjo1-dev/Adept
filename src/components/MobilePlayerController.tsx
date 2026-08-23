@@ -20,11 +20,32 @@ interface MobilePlayerControllerProps {
 }
 
 export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ roomCode: propRoomCode }) => {
-  const [activeRoomCode] = useState<string>(() => propRoomCode || getPlayerRoomCode());
+  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const isQrConnect = searchParams?.get('connect') === 'qr';
+  const urlRoom = searchParams?.get('room');
+  const initialRoom = (propRoomCode || urlRoom || getPlayerRoomCode() || 'MAIN').toUpperCase();
+
+  const [activeRoomCode, setActiveRoomCode] = useState<string>(initialRoom);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [pinVerified, setPinVerified] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    if (isQrConnect && (propRoomCode || urlRoom)) return true;
+    const storedPin = sessionStorage.getItem('player_room_pin_verified');
+    return storedPin === initialRoom;
+  });
+
+  useEffect(() => {
+    if (propRoomCode && propRoomCode.toUpperCase() !== activeRoomCode) {
+      setActiveRoomCode(propRoomCode.toUpperCase());
+      setPinVerified(true);
+    }
+  }, [propRoomCode]);
+
   const [typedAnswer, setTypedAnswer] = useState('');
   const [editingDeviceName, setEditingDeviceName] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pinError, setPinError] = useState<string>('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -46,7 +67,26 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     setDeviceNameInput(currentDeviceName);
   }, [currentDeviceName]);
 
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPin = pinInput.trim().toUpperCase();
+    if (!cleanPin) {
+      setPinError('Please enter the 4-digit game PIN');
+      return;
+    }
+
+    // Set and verify pin
+    setActiveRoomCode(cleanPin);
+    setPinVerified(true);
+    setPinError('');
+    try {
+      sessionStorage.setItem('player_room_pin_verified', cleanPin);
+      sessionStorage.setItem('player_room_code', cleanPin);
+    } catch (err) {}
+  };
+
   const prevQuestionIdRef = useRef<string | undefined>(undefined);
+
 
   // Clear typed text ONLY when:
   // 1. A new question starts (question ID or index changes)
@@ -135,6 +175,76 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   const isWordCount = roomState?.currentQuestion?.mode === 'WORD_COUNT';
   const isEmojiGuess = (roomState?.currentQuestion?.mode === 'EMOJI_GUESS') || (!roomState?.currentQuestion?.mode && currentMode === 'EMOJI_GUESS');
   const isFillInTheBlanks = roomState?.currentQuestion?.mode === 'FILL_IN_THE_BLANKS';
+
+  // 4-DIGIT PIN ENTRY SCREEN (Kahoot-style: punched in after QR scan)
+  if (!pinVerified) {
+    return (
+      <div className="h-screen w-screen bg-black text-white flex flex-col justify-between p-6 select-none overflow-y-auto">
+        <header className="flex items-center justify-between py-2 border-b border-neutral-900 mb-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <Smartphone className="w-5 h-5 text-orange-500 shrink-0" />
+            <span className="text-[16px] font-bold text-white truncate max-w-[150px]">
+              {currentDeviceName}
+            </span>
+          </div>
+          <span className="text-[13px] font-extrabold text-neutral-400 uppercase tracking-wider">
+            Game PIN
+          </span>
+        </header>
+
+        <main className="my-auto flex flex-col items-center justify-center max-w-sm w-full mx-auto space-y-6 text-center">
+          <div className="space-y-2">
+            <h1 className="text-[28px] font-black tracking-tight text-white">
+              Enter Game PIN
+            </h1>
+            <p className="text-neutral-400 text-[15px] font-medium">
+              Check the Big Screen for the 4-digit code
+            </p>
+          </div>
+
+          <form onSubmit={handlePinSubmit} className="w-full space-y-4" id="pin-entry-form">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={6}
+              autoFocus
+              id="pin-entry-input"
+              value={pinInput}
+              onChange={(e) => {
+                setPinInput(e.target.value);
+                setPinError('');
+              }}
+              placeholder="4-Digit Code"
+              className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-4 text-center text-white text-[28px] font-black tracking-widest placeholder:text-neutral-600 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner uppercase"
+            />
+
+            {pinError && (
+              <p className="text-red-400 text-[14px] font-semibold flex items-center justify-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{pinError}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              id="submit-pin-button"
+              disabled={!pinInput.trim()}
+              className="w-full bg-orange-500 hover:bg-orange-400 active:scale-95 disabled:opacity-40 text-black font-black py-4 rounded-2xl shadow-[0_0_30px_rgba(249,115,22,0.4)] transition-all text-[20px] uppercase tracking-wider cursor-pointer"
+            >
+              ENTER GAME
+            </button>
+          </form>
+        </main>
+
+        <footer className="text-center py-2 shrink-0">
+          <p className="text-neutral-500 text-[13px] font-medium">
+            Adept Trivia
+          </p>
+        </footer>
+      </div>
+    );
+  }
 
   // WINNER VIEW (When this phone wins!)
   if (isWinner) {

@@ -1,16 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import {
-  doc,
-  setDoc,
-  getDoc,
-  onSnapshot,
-  collection,
-  deleteDoc,
-  getDocs,
-  writeBatch,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
-import { RoomData, TriviaQuestion, PlayerInfo, Category, Difficulty, GameMode } from '../types';
+import { RoomData, TriviaQuestion, PlayerInfo, Category, Difficulty, GameMode, WSMessage } from '../types';
 import { BIBLICAL_QUESTION_BANK } from '../data/biblicalQuestions';
 import { getQuestionForMode } from '../data/allGameModes';
 import { checkAnswer } from '../utils/answerChecker';
@@ -68,7 +57,7 @@ export function useGameSocket({
   isHost = false,
   deviceName: initialDeviceName,
 }: UseGameSocketProps) {
-  const [connected, setConnected] = useState<boolean>(true);
+  const [connected, setConnected] = useState<boolean>(false);
   const [roomState, setRoomState] = useState<RoomData | null>(null);
   const [myPlayerId, setMyPlayerId] = useState<string>(() => getTabPlayerId());
   const [currentDeviceName, setCurrentDeviceName] = useState<string>(
@@ -77,716 +66,280 @@ export function useGameSocket({
   const [countdown, setCountdown] = useState<number | string | null>(null);
   const [lastAnswerStatus, setLastAnswerStatus] = useState<{ isCorrect: boolean; answerText?: string } | null>(null);
   const [winnerNotice, setWinnerNotice] = useState<{
-    winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string };
+    winner: { id: string; deviceName: string; timeTakenMs: number; answerText: string; score?: number; wins?: number };
     question: TriviaQuestion;
   } | null>(null);
 
-  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const isResolvingWinnerRef = useRef<boolean>(false);
-  const lastResolvedQuestionIdRef = useRef<string | null>(null);
-  const roomScoresRef = useRef<Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }>>({});
-  const lastTickSecRef = useRef<number | null>(null);
+  const [isDeliberatelyDisconnected, setIsDeliberatelyDisconnected] = useState<boolean>(false);
 
-  // Player Lifecycle & Active Heartbeat
-  useEffect(() => {
-    if (isHost || !myPlayerId) return;
+  const socketRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isHostRef = useRef<boolean>(isHost);
+  const roomIdRef = useRef<string>(roomId);
+  const myPlayerIdRef = useRef<string>(myPlayerId);
+  const currentDeviceNameRef = useRef<string>(currentDeviceName);
+  const isDeliberatelyDisconnectedRef = useRef<boolean>(false);
 
-    const playerRef = doc(db, 'rooms', roomId, 'players', myPlayerId);
+  isHostRef.current = isHost;
+  roomIdRef.current = roomId;
+  myPlayerIdRef.current = myPlayerId;
+  currentDeviceNameRef.current = currentDeviceName;
+  isDeliberatelyDisconnectedRef.current = isDeliberatelyDisconnected;
 
-    // Initial Registration
-    setDoc(playerRef, {
-      id: myPlayerId,
-      deviceName: currentDeviceName,
-      joinedAt: Date.now(),
-      lastActive: Date.now(),
-    }, { merge: true }).catch(console.error);
-
-    // Active Heartbeat every 4 seconds
-    const heartbeat = setInterval(() => {
-      setDoc(playerRef, {
-        id: myPlayerId,
-        deviceName: currentDeviceName,
-        lastActive: Date.now(),
-      }, { merge: true }).catch(console.error);
-    }, 4000);
-
-    // Cleanup on tab close/unload
-    const handleLeave = () => {
-      try {
-        sessionStorage.removeItem('connected_via_qr');
-        sessionStorage.removeItem('room_session_id');
-      } catch (e) {}
-      deleteDoc(playerRef).catch(() => {});
-    };
-
-    window.addEventListener('beforeunload', handleLeave);
-    window.addEventListener('pagehide', handleLeave);
-
-    return () => {
-      clearInterval(heartbeat);
-      window.removeEventListener('beforeunload', handleLeave);
-      window.removeEventListener('pagehide', handleLeave);
-      deleteDoc(playerRef).catch(() => {});
-    };
-  }, [roomId, isHost, myPlayerId, currentDeviceName]);
-
-  // Main Room Document Listener
-  useEffect(() => {
-    const roomRef = doc(db, 'rooms', roomId);
-
-    const unsubRoom = onSnapshot(roomRef, (docSnap) => {
-      setConnected(true);
-      if (docSnap.exists()) {
-        const data = docSnap.data() as any;
-        setRoomState(data as RoomData);
-
-        if (data.scores) {
-          roomScoresRef.current = data.scores;
-        }
-
-        // When host presses Home (resetGame), currentSessionId changes
-        if (!isHost) {
-          const storedSession = typeof window !== 'undefined' ? sessionStorage.getItem('room_session_id') : null;
-          if (data.currentSessionId) {
-            if (!storedSession) {
-              sessionStorage.setItem('room_session_id', data.currentSessionId);
-            } else if (storedSession !== data.currentSessionId) {
-              // The host clicked home and invalidated this session! Clear QR connection and force rescan
-              sessionStorage.removeItem('connected_via_qr');
-              sessionStorage.removeItem('room_session_id');
-              window.location.href = window.location.pathname + '?mode=player';
-            }
-          }
-        }
-
-        if (data.state === 'COUNTDOWN' && data.countdownEndsAt) {
-          const remainingMs = data.countdownEndsAt - Date.now();
-          if (remainingMs > 3000) {
-            setCountdown('READY');
-          } else {
-            const rem = Math.max(1, Math.ceil(remainingMs / 1000));
-            setCountdown(rem);
-          }
-        } else if (typeof data.countdown === 'number' || typeof data.countdown === 'string') {
-          setCountdown(data.countdown);
-        } else {
-          setCountdown(null);
-        }
-
-        if (data.winnerNotice) {
-          setWinnerNotice(data.winnerNotice);
-        } else {
-          setWinnerNotice(null);
-        }
-
-        if (data.state === 'LOBBY' || data.state === 'COUNTDOWN' || data.state === 'ACTIVE_ROUND') {
-          setLastAnswerStatus(null);
-        }
-      } else if (isHost) {
-        // Initialize room if document doesn't exist yet
-        const initialRoom: RoomData = {
-          code: roomId,
-          state: 'LOBBY',
-          hostReady: false,
-          gameMode: 'TRIVIA',
-          currentQuestion: null,
-          currentQuestionIndex: -1,
-          totalQuestions: BIBLICAL_QUESTION_BANK.length,
-          questionStartTime: null,
-          roundDurationSeconds: 25,
-          activePlayerCount: 0,
-          players: [],
-          scores: {},
-          leaderboard: [],
-          lastResult: null,
-          category: 'ALL',
-          difficulty: 'easy',
-          useAiQuestions: false,
-          usedQuestionIds: [],
-        };
-        setDoc(roomRef, initialRoom).catch(console.error);
-      }
-    }, (error) => {
-      console.error('Firestore room listener error:', error);
-      setConnected(false);
-    });
-
-    return () => {
-      unsubRoom();
-    };
-  }, [roomId, isHost]);
-
-  // Real-time Synchronized Countdown Tick (Phones receive input bar at 0ms; Big Screen counts down 3..2..1)
-  useEffect(() => {
-    if (roomState?.state !== 'COUNTDOWN') {
-      lastTickSecRef.current = null;
-      return;
+  // Send message helper
+  const sendMessage = useCallback((msg: WSMessage) => {
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify(msg));
     }
+  }, []);
 
-    const endsAt = roomState.countdownEndsAt || (Date.now() + 4200);
-
-    const tick = () => {
-      const remainingMs = endsAt - Date.now();
-      if (remainingMs > 3000) {
-        setCountdown('READY');
-      } else if (remainingMs > 0) {
-        const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
-        setCountdown(remainingSec);
-        if (lastTickSecRef.current !== remainingSec) {
-          lastTickSecRef.current = remainingSec;
-          sounds.playTick();
-        }
-      } else {
-        setCountdown(null);
-      }
-    };
-
-    tick();
-    const interval = setInterval(tick, 100);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, [roomState?.state, roomState?.countdownEndsAt]);
-
-    // Players Snapshot Listener with Stale Cleanup & Persistent Score Sync
+  // WebSocket Connection Management (Kahoot Architecture)
   useEffect(() => {
-    const playersCol = collection(db, 'rooms', roomId, 'players');
-    const unsubPlayers = onSnapshot(
-      playersCol,
-      (snapshot) => {
-        const now = Date.now();
-        const activePlayers: PlayerInfo[] = [];
-        const staleDocRefs: any[] = [];
+    if (isDeliberatelyDisconnected) return;
+    let isMounted = true;
 
-        snapshot.forEach((pDoc) => {
-          const pData = pDoc.data();
-          const lastActive = pData.lastActive || pData.joinedAt || 0;
-          const isFresh = (now - lastActive) < 12000; // Active within last 12s
+    const connectWebSocket = () => {
+      if (!isMounted || isDeliberatelyDisconnectedRef.current) return;
 
-          if (isFresh && pData.id && pData.deviceName) {
-            const persistedScore = roomScoresRef.current[pData.id]?.score || 0;
-            const persistedWins = roomScoresRef.current[pData.id]?.wins || 0;
-            activePlayers.push({
-              id: pData.id,
-              deviceName: pData.deviceName,
-              score: persistedScore,
-              wins: persistedWins,
-              joinedAt: pData.joinedAt || 0,
-            });
-          } else if (isHost && !isFresh) {
-            staleDocRefs.push(pDoc.ref);
-          }
-        });
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
 
-        // Sort players by score descending for real-time leaderboard
-        const sortedLeaderboard = [...activePlayers]
-          .sort((a, b) => {
-            if ((b.score || 0) !== (a.score || 0)) {
-              return (b.score || 0) - (a.score || 0);
-            }
-            return (a.joinedAt || 0) - (b.joinedAt || 0);
-          })
-          .map((p, idx) => ({ ...p, rank: idx + 1 }));
+      try {
+        const ws = new WebSocket(wsUrl);
+        socketRef.current = ws;
 
-        // Cleanup stale documents in background if host
-        if (isHost && staleDocRefs.length > 0) {
-          staleDocRefs.forEach((ref) => {
-            deleteDoc(ref).catch(() => {});
-          });
-        }
+        ws.onopen = () => {
+          if (!isMounted || isDeliberatelyDisconnectedRef.current) return;
+          setConnected(true);
+          // Join room immediately on open
+          ws.send(
+            JSON.stringify({
+              type: 'JOIN_ROOM',
+              roomId: (roomIdRef.current || 'MAIN').toUpperCase(),
+              senderId: myPlayerIdRef.current,
+              payload: {
+                deviceName: currentDeviceNameRef.current,
+                isHost: isHostRef.current,
+              },
+            })
+          );
+        };
 
-        if (isHost) {
-          const roomRef = doc(db, 'rooms', roomId);
-          setDoc(
-            roomRef,
-            {
-              activePlayerCount: activePlayers.length,
-              players: sortedLeaderboard,
-              leaderboard: sortedLeaderboard,
-            },
-            { merge: true }
-          ).catch(console.error);
-        }
-      },
-      (error) => {
-        console.warn('Players listener notice (reconnecting):', error?.message || error);
-      }
-    );
-
-    return () => {
-      unsubPlayers();
-    };
-  }, [roomId, isHost]);
-
-  // Answer Results Listener for non-host players
-  useEffect(() => {
-    if (isHost || !myPlayerId) return;
-
-    const resultRef = doc(db, 'rooms', roomId, 'answer_results', myPlayerId);
-    const unsubResult = onSnapshot(
-      resultRef,
-      (docSnap) => {
-        if (docSnap.exists()) {
-          const res = docSnap.data();
-          setLastAnswerStatus({ isCorrect: res.isCorrect, answerText: res.answerText });
-        }
-      },
-      (error) => {
-        console.warn('Answer results listener notice (reconnecting):', error?.message || error);
-      }
-    );
-
-    return () => {
-      unsubResult();
-    };
-  }, [roomId, isHost, myPlayerId]);
-
-  // Submissions Listener for Host (Strict Atomic Single Winner Resolution)
-  useEffect(() => {
-    if (!isHost) return;
-
-    const subsCol = collection(db, 'rooms', roomId, 'submissions');
-    const unsubSubs = onSnapshot(
-      subsCol,
-      async (snapshot) => {
-        if (snapshot.empty) return;
-        if (isResolvingWinnerRef.current) return; // Mutex lock prevents multiple winners
-
-        const roomRef = doc(db, 'rooms', roomId);
-        const roomSnap = await getDoc(roomRef).catch(() => null);
-        if (!roomSnap || !roomSnap.exists()) return;
-        const currentRoom = roomSnap.data() as RoomData;
-
-        if (currentRoom.state !== 'ACTIVE_ROUND' || !currentRoom.currentQuestion) return;
-        if (lastResolvedQuestionIdRef.current === currentRoom.currentQuestion.id) return;
-
-        // Sort submissions chronologically: earliest submission wins
-        const sortedDocs = [...snapshot.docs].sort((a, b) => {
-          const tA = a.data().submittedAt || 0;
-          const tB = b.data().submittedAt || 0;
-          return tA - tB;
-        });
-
-        let winningSub: any = null;
-        for (const subDoc of sortedDocs) {
-          const sub = subDoc.data();
-          const isCorrect = checkAnswer(sub.answerText, currentRoom.currentQuestion.acceptedAnswers || []);
-
-          if (isCorrect) {
-            winningSub = sub;
-            break; // First correct answer wins immediately!
-          }
-        }
-
-        if (winningSub) {
-          // Lock immediately to block any concurrent snapshot ticks
-          isResolvingWinnerRef.current = true;
-          lastResolvedQuestionIdRef.current = currentRoom.currentQuestion.id;
-
-          const timeTakenMs = Math.max(150, Date.now() - (currentRoom.questionStartTime || Date.now()));
-
-          // Update persistent scores map
-          const updatedScores: Record<string, { deviceName: string; score: number; wins: number; lastWinAt?: number }> = {
-            ...(currentRoom.scores || {}),
-          };
-          const prevPlayerScore = updatedScores[winningSub.playerId]?.score || 0;
-          const prevPlayerWins = updatedScores[winningSub.playerId]?.wins || 0;
-          const newScore = prevPlayerScore + 1;
-          const newWins = prevPlayerWins + 1;
-
-          updatedScores[winningSub.playerId] = {
-            deviceName: winningSub.deviceName,
-            score: newScore,
-            wins: newWins,
-            lastWinAt: Date.now(),
-          };
-          roomScoresRef.current = updatedScores;
-
-          // Build updated sorted leaderboard
-          const updatedLeaderboard: PlayerInfo[] = (currentRoom.players || []).map((p) => {
-            const pScore = updatedScores[p.id]?.score ?? p.score ?? 0;
-            const pWins = updatedScores[p.id]?.wins ?? p.wins ?? 0;
-            return {
-              ...p,
-              score: pScore,
-              wins: pWins,
-            };
-          }).sort((a, b) => (b.score || 0) - (a.score || 0))
-            .map((p, idx) => ({ ...p, rank: idx + 1 }));
-
-          const winner = {
-            id: winningSub.playerId,
-            deviceName: winningSub.deviceName,
-            timeTakenMs,
-            answerText: winningSub.answerText,
-            score: newScore,
-            wins: newWins,
-          };
-          const winnerNotice = {
-            winner,
-            question: currentRoom.currentQuestion,
-          };
-          const lastResult = {
-            question: currentRoom.currentQuestion,
-            winner,
-            submissionsCount: snapshot.docs.length,
-            timeElapsedMs: timeTakenMs,
-          };
-
-          // Mark round over atomically with single winner & updated leaderboard
-          await setDoc(roomRef, {
-            state: 'ROUND_OVER',
-            winnerNotice,
-            lastResult,
-            scores: updatedScores,
-            players: updatedLeaderboard,
-            leaderboard: updatedLeaderboard,
-            countdown: null,
-          }, { merge: true }).catch(console.error);
-
-          sounds.playVictoryFanfare();
-
-          // Broadcast individual answer results to players
-          for (const subDoc of snapshot.docs) {
-            const sub = subDoc.data();
-            const isWinningPlayer = sub.playerId === winningSub.playerId;
-            setDoc(doc(db, 'rooms', roomId, 'answer_results', sub.playerId), {
-              isCorrect: isWinningPlayer,
-              answerText: sub.answerText,
-              isWinner: isWinningPlayer,
-              timestamp: Date.now(),
-            }).catch(() => {});
-          }
-
-          // Clean up submissions collection in background
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
           try {
-            const batch = writeBatch(db);
-            snapshot.docs.forEach((d) => batch.delete(d.ref));
-            await batch.commit();
-          } catch (e) {
-            console.error('Error clearing submissions:', e);
-          }
-        } else {
-          // No winning answer yet in this batch - notify incorrect players and clear their submissions
-          for (const subDoc of snapshot.docs) {
-            const sub = subDoc.data();
-            await setDoc(doc(db, 'rooms', roomId, 'answer_results', sub.playerId), {
-              isCorrect: false,
-              answerText: sub.answerText,
-              isWinner: false,
-              timestamp: Date.now(),
-            }).catch(console.error);
+            const data: WSMessage = JSON.parse(event.data);
+            switch (data.type) {
+              case 'DISCONNECT': {
+                setIsDeliberatelyDisconnected(true);
+                isDeliberatelyDisconnectedRef.current = true;
+                setConnected(false);
+                try {
+                  sessionStorage.removeItem('player_room_pin_verified');
+                } catch (e) {}
+                break;
+              }
 
-            await deleteDoc(subDoc.ref).catch(console.error);
+              case 'ROOM_STATE': {
+                const roomData = data.payload as RoomData;
+                setRoomState(roomData);
+
+                if (roomData.countdown !== undefined) {
+                  setCountdown(roomData.countdown);
+                }
+                if (roomData.winnerNotice) {
+                  setWinnerNotice(roomData.winnerNotice);
+                } else if (roomData.state === 'ACTIVE_ROUND' || roomData.state === 'COUNTDOWN' || roomData.state === 'LOBBY') {
+                  setWinnerNotice(null);
+                  setLastAnswerStatus(null);
+                }
+                break;
+              }
+
+              case 'ROUND_WINNER': {
+                const { winner, question, room } = data.payload || {};
+                if (winner && question) {
+                  setWinnerNotice({ winner, question });
+                  sounds.playVictoryFanfare();
+                }
+                if (room) {
+                  setRoomState(room);
+                }
+                break;
+              }
+
+              case 'ANSWER_RESULT': {
+                const { isCorrect, answerText } = data.payload || {};
+                setLastAnswerStatus({ isCorrect: !!isCorrect, answerText });
+                if (!isCorrect) {
+                  sounds.playWrongBuzzer();
+                }
+                break;
+              }
+
+              case 'PONG': {
+                break;
+              }
+            }
+          } catch (e) {
+            console.error('Error handling WebSocket message:', e);
           }
+        };
+
+        ws.onclose = (ev) => {
+          if (!isMounted) return;
+          setConnected(false);
+
+          // If code is normal closure (1000) or reason is GAME_RESET or deliberate disconnect, do NOT auto-reconnect
+          if (ev.code === 1000 || ev.reason === 'GAME_RESET' || isDeliberatelyDisconnectedRef.current) {
+            setIsDeliberatelyDisconnected(true);
+            isDeliberatelyDisconnectedRef.current = true;
+            try {
+              sessionStorage.removeItem('player_room_pin_verified');
+            } catch (e) {}
+            return;
+          }
+
+          // Otherwise auto-reconnect on unexpected disconnects
+          reconnectTimeoutRef.current = setTimeout(connectWebSocket, 1500);
+        };
+
+        ws.onerror = (err) => {
+          console.warn('WebSocket warning:', err);
+          ws.close();
+        };
+      } catch (e) {
+        console.error('Failed to create WebSocket:', e);
+        if (!isDeliberatelyDisconnectedRef.current) {
+          reconnectTimeoutRef.current = setTimeout(connectWebSocket, 2000);
         }
-      },
-      (error) => {
-        console.warn('Submissions listener notice (reconnecting):', error?.message || error);
       }
-    );
+    };
+
+    connectWebSocket();
+
+    // Heartbeat ping interval to keep connection alive
+    const pingInterval = setInterval(() => {
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ type: 'PING' }));
+      }
+    }, 15000);
 
     return () => {
-      unsubSubs();
+      isMounted = false;
+      clearInterval(pingInterval);
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (socketRef.current) {
+        socketRef.current.close();
+      }
     };
-  }, [roomId, isHost]);
+  }, [roomId, isDeliberatelyDisconnected]);
 
   // Host Action: Select / Change Game Mode
   const setGameMode = useCallback(
-    async (newMode: GameMode) => {
+    (newMode: GameMode) => {
       if (!isHost) return;
-      const roomRef = doc(db, 'rooms', roomId);
-      await setDoc(roomRef, { gameMode: newMode }, { merge: true }).catch(console.error);
+      sendMessage({
+        type: 'SET_GAME_MODE',
+        roomId: (roomId || 'MAIN').toUpperCase(),
+        senderId: myPlayerId,
+        payload: { mode: newMode },
+      });
     },
-    [roomId, isHost]
+    [isHost, roomId, myPlayerId, sendMessage]
   );
 
   // Host Action: Ready / Start Countdown
-  const sendHostReady = useCallback(async () => {
+  const sendHostReady = useCallback(() => {
     sounds.playReadyChime();
-    isResolvingWinnerRef.current = false;
-    lastResolvedQuestionIdRef.current = null;
-    const roomRef = doc(db, 'rooms', roomId);
-
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current);
-    }
-
-    // Parallelize cleanups & room read to eliminate loading lag
-    const [roomSnap] = await Promise.all([
-      getDoc(roomRef),
-      // Clean old artifacts in parallel
-      (async () => {
-        try {
-          const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-          const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-          const batch = writeBatch(db);
-          subsSnap.forEach((d) => batch.delete(d.ref));
-          ansSnap.forEach((d) => batch.delete(d.ref));
-          await batch.commit();
-        } catch (e) {
-          console.error('Error clearing old round artifacts:', e);
-        }
-      })()
-    ]);
-
-    const roomData = roomSnap.data() as any;
-    const currentMode = roomData?.gameMode || 'TRIVIA';
-    const usedList: string[] = roomData?.usedQuestionIds || [];
-
-    const { question, nextIndex } = getQuestionForMode(
-      currentMode,
-      roomData?.category || 'ALL',
-      roomData?.difficulty || 'easy',
-      undefined,
-      usedList
-    );
-
-    const updatedUsedIds = [...usedList, question.id];
-    const countdownDuration = 4200;
-    const countdownEndsAt = Date.now() + countdownDuration;
-
-    await setDoc(roomRef, {
-      state: 'COUNTDOWN',
-      hostReady: true,
-      countdown: 'READY',
-      countdownEndsAt,
-      countdownDurationSeconds: 4,
-      currentQuestion: question,
-      currentQuestionIndex: nextIndex,
-      usedQuestionIds: updatedUsedIds,
-      winnerNotice: null,
-      lastResult: null,
-    }, { merge: true });
-
-    const delay = Math.max(100, countdownEndsAt - Date.now());
-    countdownIntervalRef.current = setTimeout(async () => {
-      isResolvingWinnerRef.current = false;
-      await setDoc(roomRef, {
-        state: 'ACTIVE_ROUND',
-        questionStartTime: Date.now(),
-        countdown: null,
-        countdownEndsAt: null,
-        winnerNotice: null,
-      }, { merge: true });
-    }, delay);
-  }, [roomId]);
+    sendMessage({
+      type: 'HOST_READY',
+      roomId: (roomId || 'MAIN').toUpperCase(),
+      senderId: myPlayerId,
+    });
+  }, [roomId, myPlayerId, sendMessage]);
 
   // Host Action: Next Round
   const nextRound = useCallback(
-    async (category?: string, difficulty?: string, useAiQuestions?: boolean, targetMode?: GameMode) => {
-      const roomRef = doc(db, 'rooms', roomId);
-
-      if (countdownIntervalRef.current) {
-        clearTimeout(countdownIntervalRef.current as any);
-        clearInterval(countdownIntervalRef.current as any);
-      }
-
-      isResolvingWinnerRef.current = false;
-      lastResolvedQuestionIdRef.current = null;
-      setWinnerNotice(null);
-      setLastAnswerStatus(null);
-
-      // Immediately fetch room data while clearing old artifacts in parallel (no blocking lag)
-      const [roomSnap] = await Promise.all([
-        getDoc(roomRef),
-        (async () => {
-          try {
-            const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-            const answerResultsSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-            const batch = writeBatch(db);
-            subsSnap.forEach((d) => batch.delete(d.ref));
-            answerResultsSnap.forEach((d) => batch.delete(d.ref));
-            await batch.commit();
-          } catch (e) {
-            console.error('Error clearing old round artifacts:', e);
-          }
-        })()
-      ]);
-
-      const roomData = roomSnap.data() as any;
-      const lastQId = roomData?.currentQuestion?.id;
-      const modeToUse = targetMode || roomData?.gameMode || 'TRIVIA';
-      const usedList: string[] = roomData?.usedQuestionIds || [];
-
-      const { question, nextIndex } = getQuestionForMode(
-        modeToUse,
-        category || roomData?.category || 'ALL',
-        difficulty || roomData?.difficulty || 'easy',
-        lastQId,
-        usedList
-      );
-
-      const updatedUsedIds = [...usedList, question.id];
-      const countdownDuration = 4200;
-      const countdownEndsAt = Date.now() + countdownDuration;
-
-      await setDoc(roomRef, {
-        state: 'COUNTDOWN',
-        countdown: 'READY',
-        countdownEndsAt,
-        countdownDurationSeconds: 4,
-        category: category || roomData?.category || 'ALL',
-        difficulty: difficulty || roomData?.difficulty || 'easy',
-        gameMode: modeToUse,
-        useAiQuestions: !!useAiQuestions,
-        currentQuestion: question,
-        currentQuestionIndex: nextIndex,
-        usedQuestionIds: updatedUsedIds,
-        winnerNotice: null,
-        lastResult: null,
-      }, { merge: true });
-
-      const delay = Math.max(100, countdownEndsAt - Date.now());
-      countdownIntervalRef.current = setTimeout(async () => {
-        isResolvingWinnerRef.current = false;
-        await setDoc(roomRef, {
-          state: 'ACTIVE_ROUND',
-          questionStartTime: Date.now(),
-          countdown: null,
-          countdownEndsAt: null,
-          winnerNotice: null,
-        }, { merge: true });
-      }, delay);
+    (category?: string, difficulty?: string, useAiQuestions?: boolean, targetMode?: GameMode) => {
+      sounds.playReadyChime();
+      sendMessage({
+        type: 'NEXT_ROUND',
+        roomId: (roomId || 'MAIN').toUpperCase(),
+        senderId: myPlayerId,
+        payload: {
+          category,
+          difficulty,
+          useAiQuestions,
+          targetMode,
+        },
+      });
     },
-    [roomId]
+    [roomId, myPlayerId, sendMessage]
   );
 
-  // Host Action: Reset Game - Clears all connected players and resets room to lobby with 0 phones
-  const resetGame = useCallback(async () => {
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current);
-    }
-    isResolvingWinnerRef.current = false;
-    lastResolvedQuestionIdRef.current = null;
-    roomScoresRef.current = {};
-
+  // Host Action: Reset Game / Disconnect All Phones
+  const resetGame = useCallback(() => {
     setWinnerNotice(null);
     setLastAnswerStatus(null);
     setCountdown(null);
-    setRoomState((prev) =>
-      prev
-        ? {
-            ...prev,
-            state: 'LOBBY',
-            countdown: null,
-            winnerNotice: null,
-            lastResult: null,
-            activePlayerCount: 0,
-            players: [],
-            leaderboard: [],
-            scores: {},
-            usedQuestionIds: [],
-          }
-        : null
-    );
+    sendMessage({
+      type: 'RESET_GAME',
+      roomId: (roomId || 'MAIN').toUpperCase(),
+      senderId: myPlayerId,
+    });
+  }, [roomId, myPlayerId, sendMessage]);
 
-    const roomRef = doc(db, 'rooms', roomId);
-    const newSessionId = Date.now().toString();
-
-    // 1. Delete all registered player documents and subcollections
-    try {
-      const playersSnap = await getDocs(collection(db, 'rooms', roomId, 'players'));
-      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-      const batch = writeBatch(db);
-      playersSnap.forEach((pDoc) => batch.delete(pDoc.ref));
-      subsSnap.forEach((sDoc) => batch.delete(sDoc.ref));
-      ansSnap.forEach((aDoc) => batch.delete(aDoc.ref));
-      await batch.commit();
-    } catch (e) {
-      console.error('Error clearing players on reset:', e);
-    }
-
-    // 2. Reset room state to 0 players, clear scores, clear used questions, and update currentSessionId
-    await setDoc(roomRef, {
-      state: 'LOBBY',
-      hostReady: false,
-      currentQuestion: null,
-      currentQuestionIndex: -1,
-      winnerNotice: null,
-      lastResult: null,
-      countdown: null,
-      activePlayerCount: 0,
-      players: [],
-      leaderboard: [],
-      scores: {},
-      usedQuestionIds: [],
-      currentSessionId: newSessionId,
-    }, { merge: true });
-  }, [roomId]);
-
-  // Host Action: Skip Round to Modes Selection screen without disconnecting connected players
-  const skipToModes = useCallback(async () => {
+  // Host Action: Skip Round to Modes Selection screen
+  const skipToModes = useCallback(() => {
     if (!isHost) return;
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current);
-    }
-    isResolvingWinnerRef.current = false;
-    lastResolvedQuestionIdRef.current = null;
     setWinnerNotice(null);
     setLastAnswerStatus(null);
     setCountdown(null);
-
-    const roomRef = doc(db, 'rooms', roomId);
-
-    // Clear submissions and answer results
-    try {
-      const subsSnap = await getDocs(collection(db, 'rooms', roomId, 'submissions'));
-      const ansSnap = await getDocs(collection(db, 'rooms', roomId, 'answer_results'));
-      const batch = writeBatch(db);
-      subsSnap.forEach((sDoc) => batch.delete(sDoc.ref));
-      ansSnap.forEach((aDoc) => batch.delete(aDoc.ref));
-      await batch.commit();
-    } catch (e) {
-      console.error('Error clearing submissions on skip:', e);
-    }
-
-    // Set state to MODE_SELECT keeping connected players and session intact
-    await setDoc(roomRef, {
-      state: 'MODE_SELECT',
-      hostReady: false,
-      currentQuestion: null,
-      currentQuestionIndex: -1,
-      winnerNotice: null,
-      lastResult: null,
-      countdown: null,
-    }, { merge: true });
-  }, [roomId, isHost]);
+    sendMessage({
+      type: 'SKIP_TO_MODES',
+      roomId: (roomId || 'MAIN').toUpperCase(),
+      senderId: myPlayerId,
+    });
+  }, [isHost, roomId, myPlayerId, sendMessage]);
 
   // Player Action: Submit Answer
   const submitAnswer = useCallback(
-    async (answerText: string) => {
+    (answerText: string) => {
       if (!myPlayerId) return;
       setLastAnswerStatus(null);
-      const subRef = doc(db, 'rooms', roomId, 'submissions', myPlayerId);
-      await setDoc(subRef, {
-        playerId: myPlayerId,
-        deviceName: currentDeviceName,
-        answerText,
-        submittedAt: Date.now(),
-      }).catch(console.error);
+      sendMessage({
+        type: 'SUBMIT_ANSWER',
+        roomId: (roomId || 'MAIN').toUpperCase(),
+        senderId: myPlayerId,
+        payload: {
+          playerId: myPlayerId,
+          deviceName: currentDeviceName,
+          answerText,
+        },
+      });
     },
-    [roomId, myPlayerId, currentDeviceName]
+    [roomId, myPlayerId, currentDeviceName, sendMessage]
   );
 
   // Player Action: Update Device Name
   const updateDeviceName = useCallback(
-    async (newDeviceName: string) => {
+    (newDeviceName: string) => {
       setCurrentDeviceName(newDeviceName);
       localStorage.setItem('bt_device_name', newDeviceName);
 
-      if (!isHost && myPlayerId) {
-        const playerRef = doc(db, 'rooms', roomId, 'players', myPlayerId);
-        await setDoc(playerRef, {
-          id: myPlayerId,
-          deviceName: newDeviceName,
-          lastActive: Date.now(),
-        }, { merge: true }).catch(console.error);
-      }
+      sendMessage({
+        type: 'UPDATE_DEVICE_NAME',
+        roomId: (roomId || 'MAIN').toUpperCase(),
+        senderId: myPlayerId,
+        payload: {
+          newDeviceName,
+        },
+      });
     },
-    [roomId, myPlayerId, isHost]
+    [roomId, myPlayerId, sendMessage]
   );
 
   const myPlayerInfo = roomState?.players?.find((p) => p.id === myPlayerId);
@@ -807,6 +360,7 @@ export function useGameSocket({
     submitAnswer,
     nextRound,
     resetGame,
+    disconnectAllPhones: resetGame,
     skipToModes,
     setGameMode,
     updateDeviceName,

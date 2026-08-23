@@ -25,7 +25,14 @@ interface BigScreenHostProps {
 }
 
 export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoomCode }) => {
-  const [activeRoomCode] = useState<string>(() => propRoomCode || getHostRoomCode());
+  const [activeRoomCode, setActiveRoomCode] = useState<string>(() => (propRoomCode || getHostRoomCode() || 'MAIN').toUpperCase());
+  const [showGamePin, setShowGamePin] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (propRoomCode && propRoomCode.toUpperCase() !== activeRoomCode) {
+      setActiveRoomCode(propRoomCode.toUpperCase());
+    }
+  }, [propRoomCode]);
 
   const {
     roomState,
@@ -34,6 +41,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
     sendHostReady,
     nextRound,
     resetGame,
+    disconnectAllPhones,
     skipToModes,
     setGameMode,
   } = useGameSocket({
@@ -62,9 +70,9 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
     };
   }, []);
 
-  // Player URL carrying the specific room code so phones connect only to THIS host
+  // Player URL carrying the specific room code so phones connect directly to THIS host instance
   const playerUrl = typeof window !== 'undefined'
-    ? `${window.location.origin.replace('-dev-', '-pre-')}?mode=player&room=${encodeURIComponent(activeRoomCode)}&connect=qr`
+    ? `${window.location.origin}?mode=player&room=${encodeURIComponent(activeRoomCode)}&connect=qr`
     : 'https://ai.studio';
 
   const activeCount = roomState?.activePlayerCount || 0;
@@ -248,6 +256,21 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 className="flex flex-col items-center justify-center my-auto cursor-pointer"
               >
                 <StyledQRCode url={playerUrl} size={qrSize} />
+                <div className="mt-3 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowGamePin((prev) => !prev)}
+                    className="text-[clamp(14px,1.8vmin,20px)] font-bold text-neutral-400 hover:text-orange-400 uppercase tracking-wider transition-colors cursor-pointer select-none py-1 px-3 rounded-lg hover:bg-neutral-900"
+                  >
+                    {showGamePin ? (
+                      <span className="text-orange-400 font-black tracking-widest tabular-nums text-[clamp(16px,2.2vmin,26px)]">
+                        {activeRoomCode}
+                      </span>
+                    ) : (
+                      'GAME PIN'
+                    )}
+                  </button>
+                </div>
               </motion.div>
 
               {/* Start Round Button */}
@@ -278,6 +301,16 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                   <p className="text-[clamp(12px,1.4vmin,15px)] text-neutral-500 font-semibold">
                     Connect at least 1 phone to start
                   </p>
+                )}
+                {activeCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={disconnectAllPhones}
+                    id="disconnect-all-phones-button"
+                    className="mt-1 text-[clamp(13px,1.5vmin,16px)] font-semibold text-neutral-400 hover:text-neutral-200 transition-colors underline cursor-pointer bg-transparent border-0 py-1 px-2"
+                  >
+                    Disconnect All Phones
+                  </button>
                 )}
               </motion.div>
             </div>
@@ -399,6 +432,21 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 className="flex flex-col items-center justify-center cursor-pointer"
               >
                 <StyledQRCode url={playerUrl} size={qrSize} />
+                <div className="mt-2 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowGamePin((prev) => !prev)}
+                    className="text-[clamp(13px,1.6vmin,18px)] font-bold text-neutral-400 hover:text-orange-400 uppercase tracking-wider transition-colors cursor-pointer select-none py-1 px-3 rounded-lg hover:bg-neutral-900"
+                  >
+                    {showGamePin ? (
+                      <span className="text-orange-400 font-black tracking-widest tabular-nums text-[clamp(15px,2vmin,24px)]">
+                        {activeRoomCode}
+                      </span>
+                    ) : (
+                      'GAME PIN'
+                    )}
+                  </button>
+                </div>
               </motion.div>
 
               {/* Mode Selection Pills */}

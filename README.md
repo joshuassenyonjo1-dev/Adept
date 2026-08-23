@@ -2,6 +2,8 @@
 
 Fifteen rich Christian party games in one offline-first hub. Built for youth nights, cells, and crews (Rea energy).
 
+**Live:** [https://adept-phi.vercel.app](https://adept-phi.vercel.app)
+
 **Pitch:** Party games that honor Jesus and still go hard.
 
 ## Run locally

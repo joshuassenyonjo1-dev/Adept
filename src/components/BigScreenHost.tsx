@@ -52,7 +52,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
       const availableH = h * 0.52;
       const availableW = w * 0.42;
       const targetSize = Math.min(availableW, availableH);
-      setQrSize(Math.max(180, Math.min(620, Math.floor(targetSize))));
+      setQrSize(Math.max(180, Math.floor(targetSize)));
     };
     handleResize();
     window.addEventListener('resize', handleResize);

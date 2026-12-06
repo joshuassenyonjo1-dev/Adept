@@ -10,3 +10,92 @@
     color: #ffffff;
   }
 }
+
+@keyframes ambient-drift {
+  0% {
+    transform: translate3d(-50%, -50%, 0) translate3d(-6vw, -4vh, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(-50%, -50%, 0) translate3d(7vw, -2vh, 0) scale(1.06);
+  }
+  66% {
+    transform: translate3d(-50%, -50%, 0) translate3d(3vw, 6vh, 0) scale(0.96);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) translate3d(-6vw, -4vh, 0) scale(1);
+  }
+}
+
+@keyframes ambient-drift-secondary {
+  0% {
+    transform: translate3d(-50%, -50%, 0) translate3d(7vw, 5vh, 0) scale(0.95);
+  }
+  50% {
+    transform: translate3d(-50%, -50%, 0) translate3d(-7vw, 3vh, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) translate3d(7vw, 5vh, 0) scale(0.95);
+  }
+}
+
+@keyframes qr-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.ambient-glow-primary {
+  background: radial-gradient(
+    circle at center,
+    rgba(249, 115, 22, 0.075) 0%,
+    rgba(249, 115, 22, 0.04) 28%,
+    rgba(249, 115, 22, 0.014) 52%,
+    rgba(249, 115, 22, 0) 74%
+  );
+  transform: translate3d(-50%, -50%, 0);
+  animation: ambient-drift 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-glow-secondary {
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 107, 0, 0.05) 0%,
+    rgba(249, 115, 22, 0.022) 32%,
+    rgba(249, 115, 22, 0) 70%
+  );
+  transform: translate3d(-50%, -50%, 0);
+  animation: ambient-drift-secondary 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-glow-winner {
+  background: radial-gradient(
+    circle at center,
+    rgba(249, 115, 22, 0.14) 0%,
+    rgba(249, 115, 22, 0.065) 30%,
+    rgba(249, 115, 22, 0.02) 55%,
+    rgba(249, 115, 22, 0) 76%
+  );
+  transform: translate3d(-50%, -50%, 0);
+  animation: ambient-drift 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-qr-float {
+  animation: qr-float 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-glow-primary,
+  .ambient-glow-secondary,
+  .ambient-glow-winner,
+  .animate-qr-float {
+    animation: none;
+  }
+}
+

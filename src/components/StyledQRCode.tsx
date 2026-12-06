@@ -58,7 +58,7 @@ export const StyledQRCode: React.FC<StyledQRCodeProps> = ({ url, size = 320 }) =
   return (
     <div
       ref={containerRef}
-      className="flex items-center justify-center transition-transform duration-300 drop-shadow-[0_0_40px_rgba(255,107,0,0.4)]"
+      className="flex items-center justify-center animate-qr-float drop-shadow-[0_0_40px_rgba(255,107,0,0.4)]"
       style={{ width: size, height: size }}
     />
   );

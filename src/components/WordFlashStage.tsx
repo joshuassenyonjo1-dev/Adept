@@ -83,7 +83,7 @@ export const WordFlashStage: React.FC<WordFlashStageProps> = ({
         />
 
         {/* Ambient Center Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-amber-500/10 rounded-full blur-[100px] pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 w-[70vmin] h-[70vmin] rounded-full ambient-glow-secondary pointer-events-none" />
 
         {/* Active Popping Words */}
         <AnimatePresence>

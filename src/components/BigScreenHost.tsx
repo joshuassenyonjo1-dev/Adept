@@ -185,8 +185,9 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
         </div>
       )}
 
-      {/* Ambient Radial Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[65vmin] h-[65vmin] bg-orange-600/10 rounded-full blur-[140px] pointer-events-none" />
+      {/* Ambient Drifting Radial Glow */}
+      <div className="absolute top-1/2 left-1/2 w-[92vmin] h-[92vmin] rounded-full ambient-glow-primary pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 w-[78vmin] h-[78vmin] rounded-full ambient-glow-secondary pointer-events-none" />
 
       {/* RETURNING TO HOME SCREEN LOADING STATE */}
       {isReturningHome && (

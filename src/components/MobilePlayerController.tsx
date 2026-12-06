@@ -276,7 +276,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     return (
       <div className="h-screen w-screen bg-black text-white flex flex-col items-center justify-between p-6 relative overflow-hidden select-none">
         {/* Ambient Radial Background Glow */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-orange-600/30 via-black to-black pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 w-[115vmin] h-[115vmin] rounded-full ambient-glow-winner pointer-events-none" />
 
         {/* Top Header */}
         <div className="z-10 w-full flex items-center justify-between text-[19px] font-bold text-orange-400">

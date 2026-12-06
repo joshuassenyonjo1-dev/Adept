@@ -3,7 +3,6 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { BIBLICAL_QUESTION_BANK, getFilteredQuestions } from './src/data/biblicalQuestions';
 import { getQuestionForMode } from './src/data/allGameModes';
@@ -11,8 +10,9 @@ import { checkAnswer } from './src/utils/answerChecker';
 import { RoomData, WSMessage, TriviaQuestion, Category, Difficulty, PlayerInfo, GameMode } from './src/types';
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Initialize Gemini API if key is present
 const geminiApiKey = process.env.GEMINI_API_KEY;
@@ -127,6 +127,28 @@ function broadcastToRoom(roomId: string, message: WSMessage) {
 // API Routes
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', activeRooms: Object.keys(rooms).length });
+});
+
+// Clear any previously registered Service Worker from earlier deployments on the same domain
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.send(`
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((clients) => {
+        clients.forEach((client) => client.navigate(client.url));
+      })
+  );
+});
+`.trim());
 });
 
 // Endpoint to generate dynamic AI Biblical Trivia using Gemini
@@ -572,7 +594,13 @@ async function startServer() {
     });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distPath = path.join(process.cwd(), 'dist');
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    (Boolean(process.argv[1]?.endsWith('server.cjs')) && fs.existsSync(path.join(distPath, 'index.html')));
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -591,7 +619,6 @@ async function startServer() {
       }
     });
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

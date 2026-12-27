@@ -207,8 +207,12 @@ export function useGameSocket({
           if (!isMounted) return;
           setConnected(false);
 
-          // If code is normal closure (1000) or reason is GAME_RESET or deliberate disconnect, do NOT auto-reconnect
-          if (ev.code === 1000 || ev.reason === 'GAME_RESET' || isDeliberatelyDisconnectedRef.current) {
+          // Only non-host player clients should permanently stop reconnecting on GAME_RESET / deliberate disconnect
+          const isPlayerKicked =
+            !isHostRef.current &&
+            (ev.reason === 'GAME_RESET' || isDeliberatelyDisconnectedRef.current);
+
+          if (isPlayerKicked) {
             setIsDeliberatelyDisconnected(true);
             isDeliberatelyDisconnectedRef.current = true;
             try {
@@ -217,13 +221,15 @@ export function useGameSocket({
             return;
           }
 
-          // Otherwise auto-reconnect on unexpected disconnects
+          // Auto-reconnect on disconnects so the Big Screen Host and active sessions recover automatically
           reconnectTimeoutRef.current = setTimeout(connectWebSocket, 1500);
         };
 
         ws.onerror = (err) => {
           console.warn('WebSocket warning:', err);
-          ws.close();
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.close(4000, 'WS_ERROR');
+          }
         };
       } catch (e) {
         console.error('Failed to create WebSocket:', e);

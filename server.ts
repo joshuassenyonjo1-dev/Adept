@@ -133,6 +133,7 @@ app.get('/api/health', (req, res) => {
 app.get('/sw.js', (_req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Clear-Site-Data', '"cache"');
   res.send(`
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -141,6 +142,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
       .then(() => self.registration.unregister())
       .then(() => self.clients.matchAll({ type: 'window' }))
       .then((clients) => {
@@ -149,6 +151,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 `.trim());
+});
+
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.status(404).end();
 });
 
 // Endpoint to generate dynamic AI Biblical Trivia using Gemini

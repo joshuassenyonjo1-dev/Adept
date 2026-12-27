@@ -171,7 +171,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
           )}
 
           {/* Home Button */}
-          {!isLobby && (
+          {roomState && !isLobby && (
             <button
               type="button"
               onClick={handleReturnHome}
@@ -188,6 +188,16 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
       {/* Ambient Drifting Radial Glow */}
       <div className="absolute top-1/2 left-1/2 w-[92vmin] h-[92vmin] rounded-full ambient-glow-primary pointer-events-none" />
       <div className="absolute top-1/2 left-1/2 w-[78vmin] h-[78vmin] rounded-full ambient-glow-secondary pointer-events-none" />
+
+      {/* CONNECTING STATE (While waiting for WebSocket room state) */}
+      {!isReturningHome && !roomState && (
+        <div className="z-20 my-auto flex flex-col items-center justify-center text-center space-y-[2.5vh]">
+          <Loader2 className="w-[6.4vmin] h-[6.4vmin] min-w-[43px] min-h-[43px] text-orange-500 animate-spin" />
+          <h2 className="text-[clamp(26px,4vmin,40px)] font-extrabold text-white">
+            Connecting...
+          </h2>
+        </div>
+      )}
 
       {/* RETURNING TO HOME SCREEN LOADING STATE */}
       {isReturningHome && (

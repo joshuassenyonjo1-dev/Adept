@@ -2,6 +2,11 @@ import { TriviaQuestion, GameMode } from '../types';
 import { BIBLICAL_QUESTION_BANK } from './biblicalQuestions';
 import { EMOJI_QUESTIONS } from './emojiQuestions';
 import { FILL_IN_THE_BLANKS_QUESTIONS } from './fillInTheBlanks';
+import { TRUE_FALSE_QUESTIONS } from './trueFalseQuestions';
+import { ORDER_SEQUENCES, buildOrderQuestion } from './orderQuestions';
+import { AUTOCOMPLETE_QUESTIONS } from './autocompleteQuestions';
+import { ODD_ONE_OUT_SEEDS, buildOddOneOutQuestion } from './oddOneOutQuestions';
+import { UNSCRAMBLE_SEEDS, buildUnscrambleQuestion } from './unscrambleQuestions';
 import { generateWordCountQuestion, BIBLICAL_WORD_PAIRS } from './wordPairs';
 
 // Helper to shuffle array
@@ -48,10 +53,10 @@ export const GAME_MODES: ModeInfo[] = [
   },
   {
     id: 'FILL_IN_THE_BLANKS',
-    name: 'Fill in the Blanks',
+    name: 'Blanks',
     shortName: 'Blanks',
     icon: '',
-    badge: 'Fill in the Blanks',
+    badge: 'Blanks',
     description: 'Complete famous scriptures and verses with the missing sacred words.',
     color: '#34D399',
     pillBg: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
@@ -67,12 +72,62 @@ export const GAME_MODES: ModeInfo[] = [
     pillBg: 'bg-amber-500/20 text-amber-400 border-amber-500/40'
   },
   {
+    id: 'TRUE_FALSE',
+    name: 'True / False',
+    shortName: 'True / False',
+    icon: '',
+    badge: 'True or False',
+    description: 'Decide if each Biblical statement is True or False and type it with exact spelling.',
+    color: '#F43F5E',
+    pillBg: 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+  },
+  {
+    id: 'ORDER',
+    name: 'Order',
+    shortName: 'Order',
+    icon: '',
+    badge: 'Order',
+    description: 'Put 3 jumbled Biblical facts into their true order using 3 digits with no spaces.',
+    color: '#06B6D4',
+    pillBg: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40'
+  },
+  {
+    id: 'AUTOCOMPLETE',
+    name: 'Autocomplete',
+    shortName: 'Autocomplete',
+    icon: '',
+    badge: 'Autocomplete',
+    description: 'Fill in the missing letters to spell the full Biblical word with exact spelling.',
+    color: '#8B5CF6',
+    pillBg: 'bg-violet-500/20 text-violet-400 border-violet-500/40'
+  },
+  {
+    id: 'ODD_ONE_OUT',
+    name: 'Odd One Out',
+    shortName: 'Odd One Out',
+    icon: '',
+    badge: 'Odd One Out',
+    description: 'Spot which of the four Biblical words does not belong and type it with exact spelling.',
+    color: '#EC4899',
+    pillBg: 'bg-pink-500/20 text-pink-400 border-pink-500/40'
+  },
+  {
+    id: 'UNSCRAMBLE',
+    name: 'Autocorrect',
+    shortName: 'Autocorrect',
+    icon: '',
+    badge: 'Autocorrect',
+    description: 'Rearrange the scrambled letters into the right Biblical word with exact spelling.',
+    color: '#14B8A6',
+    pillBg: 'bg-teal-500/20 text-teal-400 border-teal-500/40'
+  },
+  {
     id: 'MIXED',
     name: 'Mixed',
     shortName: 'Mixed',
     icon: '',
     badge: 'Mixed',
-    description: 'Surprise rounds rotating between Trivia, Emoji Guess, Blanks, and Word Count.',
+    description: 'Surprise rounds rotating across all Adept game modes.',
     color: '#A855F7',
     pillBg: 'bg-purple-500/20 text-purple-400 border-purple-500/40'
   }
@@ -96,7 +151,17 @@ export function getQuestionForMode(
   let effectiveMode = mode;
 
   if (mode === 'MIXED') {
-    const modes: GameMode[] = ['TRIVIA', 'EMOJI_GUESS', 'FILL_IN_THE_BLANKS', 'WORD_COUNT'];
+    const modes: GameMode[] = [
+      'TRIVIA',
+      'EMOJI_GUESS',
+      'FILL_IN_THE_BLANKS',
+      'WORD_COUNT',
+      'TRUE_FALSE',
+      'ORDER',
+      'AUTOCOMPLETE',
+      'ODD_ONE_OUT',
+      'UNSCRAMBLE',
+    ];
     effectiveMode = modes[Math.floor(Math.random() * modes.length)];
   }
 
@@ -132,6 +197,56 @@ export function getQuestionForMode(
   if (effectiveMode === 'WORD_COUNT') {
     const q = generateWordCountQuestion();
     return { question: q, nextIndex: 0 };
+  }
+
+  if (effectiveMode === 'TRUE_FALSE') {
+    let pool = TRUE_FALSE_QUESTIONS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      pool = TRUE_FALSE_QUESTIONS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = TRUE_FALSE_QUESTIONS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
+    return { question: { ...selected, mode: 'TRUE_FALSE' }, nextIndex: 0 };
+  }
+
+  if (effectiveMode === 'ORDER') {
+    let pool = ORDER_SEQUENCES.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      pool = ORDER_SEQUENCES.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = ORDER_SEQUENCES;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
+    return { question: buildOrderQuestion(selected), nextIndex: 0 };
+  }
+
+  if (effectiveMode === 'AUTOCOMPLETE') {
+    let pool = AUTOCOMPLETE_QUESTIONS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      pool = AUTOCOMPLETE_QUESTIONS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = AUTOCOMPLETE_QUESTIONS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
+    return { question: { ...selected, mode: 'AUTOCOMPLETE' }, nextIndex: 0 };
+  }
+
+  if (effectiveMode === 'ODD_ONE_OUT') {
+    let pool = ODD_ONE_OUT_SEEDS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      pool = ODD_ONE_OUT_SEEDS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = ODD_ONE_OUT_SEEDS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
+    return { question: buildOddOneOutQuestion(selected), nextIndex: 0 };
+  }
+
+  if (effectiveMode === 'UNSCRAMBLE') {
+    let pool = UNSCRAMBLE_SEEDS.filter(q => !usedSet.has(q.id));
+    if (pool.length === 0) {
+      pool = UNSCRAMBLE_SEEDS.filter(q => q.id !== lastQuestionId);
+      if (pool.length === 0) pool = UNSCRAMBLE_SEEDS;
+    }
+    const selected = pool[Math.floor(Math.random() * pool.length)];
+    return { question: buildUnscrambleQuestion(selected), nextIndex: 0 };
   }
 
   // Default: Classic Trivia

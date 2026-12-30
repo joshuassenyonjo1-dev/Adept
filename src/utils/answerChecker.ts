@@ -113,8 +113,22 @@ function levenshteinDistance(a: string, b: string): number {
  * Enforces strict answer completion so single words (e.g., "son" for "the prodigal son",
  * or "5000" for "feeding the 5000") do NOT get falsely marked correct.
  */
-export function checkAnswer(userInput: string, acceptedAnswers: string[]): boolean {
+export function checkAnswer(
+  userInput: string,
+  acceptedAnswers: string[],
+  options?: { exact?: boolean; noSpaces?: boolean }
+): boolean {
   if (!userInput || !acceptedAnswers || acceptedAnswers.length === 0) return false;
+
+  if (options?.noSpaces && /\s/.test(userInput)) {
+    return false;
+  }
+
+  if (options?.exact) {
+    const candidate = options.noSpaces ? userInput.toLowerCase() : userInput.trim().toLowerCase();
+    if (!candidate) return false;
+    return acceptedAnswers.some((accepted) => accepted.trim().toLowerCase() === candidate);
+  }
 
   const normInput = normalizeAnswer(userInput);
   if (!normInput) return false;

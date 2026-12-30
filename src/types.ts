@@ -5,6 +5,11 @@ export type GameMode =
   | 'EMOJI_GUESS'
   | 'FILL_IN_THE_BLANKS'
   | 'WORD_COUNT'
+  | 'TRUE_FALSE'
+  | 'ORDER'
+  | 'AUTOCOMPLETE'
+  | 'ODD_ONE_OUT'
+  | 'UNSCRAMBLE'
   | 'MIXED';
 
 export type Category = 
@@ -51,6 +56,9 @@ export interface TriviaQuestion {
   mode?: GameMode;           // Game mode tag
   emojis?: string;           // Emojis for Emoji Guess mode
   wordFlashData?: WordFlashData; // Dynamic flash details for Word Count mode
+  orderItems?: [string, string, string]; // 3 jumbled items for Order mode
+  oddOneOutItems?: [string, string, string, string]; // 4 items for Odd One Out mode
+  autocompleteCategory?: string; // Category clue displayed in Autocomplete and Unscramble modes
 }
 
 export interface RoundResult {

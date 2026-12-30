@@ -465,7 +465,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
                 <span className="text-neutral-400 font-extrabold text-[clamp(14px,1.8vmin,18px)] uppercase tracking-widest">
                   SELECT GAME MODE
                 </span>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-xl">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-2xl">
                   {GAME_MODES.map((mode) => {
                     const isSelected = currentMode === mode.id;
                     return (
@@ -662,8 +662,116 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
             </div>
           )}
 
+          {/* TRUE OR FALSE MODE DISPLAY */}
+          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode === 'TRUE_FALSE' && (
+            <div className="my-auto max-w-[85vw] flex flex-col items-center justify-center space-y-[3vh]">
+              <span className="text-orange-400 font-bold uppercase tracking-widest text-[clamp(17px,2.2vmin,24px)]">
+                True or False
+              </span>
+              <h2 className="text-[clamp(32px,5.2vmin,54px)] font-extrabold text-white leading-tight max-w-5xl">
+                "{roomState.currentQuestion.question}"
+              </h2>
+            </div>
+          )}
+
+          {/* ORDER MODE DISPLAY */}
+          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode === 'ORDER' && roomState.currentQuestion.orderItems && (
+            <div className="my-auto w-full max-w-[80vw] flex flex-col items-center justify-center space-y-[3.2vh]">
+              <span className="text-orange-400 font-bold uppercase tracking-widest text-[clamp(17px,2.2vmin,24px)]">
+                Put In Order
+              </span>
+              <div className="w-full max-w-4xl flex flex-col items-start space-y-[2.6vh] text-left">
+                {roomState.currentQuestion.orderItems.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-[1.8vw] w-full">
+                    <div className="w-[5.6vmin] h-[5.6vmin] min-w-[42px] min-h-[42px] max-w-[64px] max-h-[64px] rounded-full bg-neutral-900 border-2 border-orange-500/70 flex items-center justify-center text-orange-500 font-black text-[clamp(22px,3vmin,34px)] shrink-0 shadow-[0_0_15px_rgba(249,115,22,0.2)]">
+                      {idx + 1}
+                    </div>
+                    <h2 className="text-[clamp(26px,4.2vmin,44px)] font-extrabold text-white leading-snug">
+                      {item}
+                    </h2>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* AUTOCOMPLETE MODE DISPLAY */}
+          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode === 'AUTOCOMPLETE' && (
+            <div className="my-auto max-w-[92vw] flex flex-col items-center justify-center space-y-[3.5vh]">
+              <span className="text-orange-400 font-bold uppercase tracking-widest text-[clamp(17px,2.2vmin,24px)]">
+                Complete The Word
+              </span>
+              <div className="flex flex-wrap items-center justify-center gap-x-[1.6vw] gap-y-[1.5vh] font-mono font-black text-[clamp(30px,6.2vmin,72px)] leading-none uppercase select-none">
+                {roomState.currentQuestion.question.split(' ').map((char, idx) => (
+                  <span
+                    key={idx}
+                    className={char === '_' ? 'text-orange-500/80' : 'text-white'}
+                  >
+                    {char}
+                  </span>
+                ))}
+              </div>
+              {(roomState.currentQuestion.autocompleteCategory || roomState.currentQuestion.category) && (
+                <span className="text-neutral-400 font-bold uppercase tracking-widest text-[clamp(16px,2.1vmin,24px)]">
+                  Category:{' '}
+                  <span className="text-white">
+                    {roomState.currentQuestion.autocompleteCategory || roomState.currentQuestion.category}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* ODD ONE OUT MODE DISPLAY */}
+          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode === 'ODD_ONE_OUT' && roomState.currentQuestion.oddOneOutItems && (
+            <div className="my-auto w-full max-w-[82vw] flex flex-col items-center justify-center space-y-[3.8vh]">
+              <span className="text-orange-400 font-bold uppercase tracking-widest text-[clamp(17px,2.2vmin,24px)]">
+                Spot The Odd One Out
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-[8vw] gap-y-[3vh] text-left">
+                {roomState.currentQuestion.oddOneOutItems.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-[1.5vw]">
+                    <span className="w-[1.6vmin] h-[1.6vmin] min-w-[10px] min-h-[10px] max-w-[16px] max-h-[16px] rounded-full bg-orange-500 shrink-0 shadow-[0_0_12px_rgba(249,115,22,0.5)]" />
+                    <h2 className="text-[clamp(30px,5vmin,56px)] font-extrabold text-white leading-snug">
+                      {item}
+                    </h2>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* UNSCRAMBLE MODE DISPLAY */}
+          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode === 'UNSCRAMBLE' && (
+            <div className="my-auto max-w-[92vw] flex flex-col items-center justify-center space-y-[3.5vh]">
+              <span className="text-orange-400 font-bold uppercase tracking-widest text-[clamp(17px,2.2vmin,24px)]">
+                Correct The Word
+              </span>
+              <div className="flex flex-wrap items-center justify-center gap-x-[1.6vw] gap-y-[1.5vh] font-mono font-black text-[clamp(32px,6.5vmin,76px)] leading-none uppercase select-none text-white">
+                {roomState.currentQuestion.question.split(' ').map((char, idx) => (
+                  <span key={idx}>{char}</span>
+                ))}
+              </div>
+              {(roomState.currentQuestion.autocompleteCategory || roomState.currentQuestion.category) && (
+                <span className="text-neutral-400 font-bold uppercase tracking-widest text-[clamp(16px,2.1vmin,24px)]">
+                  Category:{' '}
+                  <span className="text-white">
+                    {roomState.currentQuestion.autocompleteCategory || roomState.currentQuestion.category}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
+
           {/* CLASSIC TRIVIA QUESTION DISPLAY */}
-          {!hasEmojis && !isWordCount && roomState.currentQuestion.mode !== 'FILL_IN_THE_BLANKS' && (
+          {!hasEmojis &&
+            !isWordCount &&
+            roomState.currentQuestion.mode !== 'FILL_IN_THE_BLANKS' &&
+            roomState.currentQuestion.mode !== 'TRUE_FALSE' &&
+            roomState.currentQuestion.mode !== 'ORDER' &&
+            roomState.currentQuestion.mode !== 'AUTOCOMPLETE' &&
+            roomState.currentQuestion.mode !== 'ODD_ONE_OUT' &&
+            roomState.currentQuestion.mode !== 'UNSCRAMBLE' && (
             <div className="my-auto max-w-[85vw] flex flex-col items-center justify-center space-y-[3vh]">
               <h2 className="text-[clamp(32px,5.2vmin,54px)] font-extrabold text-white leading-tight max-w-5xl">
                 "{roomState.currentQuestion.question}"

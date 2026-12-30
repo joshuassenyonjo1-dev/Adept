@@ -164,7 +164,8 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     if (!val.trim() || (roomState?.state !== 'ACTIVE_ROUND' && roomState?.state !== 'COUNTDOWN') || isSubmitting) return;
 
     setIsSubmitting(true);
-    submitAnswer(val.trim());
+    const isOrderMode = roomState?.currentQuestion?.mode === 'ORDER';
+    submitAnswer(isOrderMode ? val : val.trim());
     setTypedAnswer('');
     setTimeout(() => {
       setIsSubmitting(false);
@@ -184,6 +185,11 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   const isWordCount = roomState?.currentQuestion?.mode === 'WORD_COUNT';
   const isEmojiGuess = (roomState?.currentQuestion?.mode === 'EMOJI_GUESS') || (!roomState?.currentQuestion?.mode && currentMode === 'EMOJI_GUESS');
   const isFillInTheBlanks = roomState?.currentQuestion?.mode === 'FILL_IN_THE_BLANKS';
+  const isTrueFalse = roomState?.currentQuestion?.mode === 'TRUE_FALSE';
+  const isOrder = roomState?.currentQuestion?.mode === 'ORDER';
+  const isAutocomplete = roomState?.currentQuestion?.mode === 'AUTOCOMPLETE';
+  const isOddOneOut = roomState?.currentQuestion?.mode === 'ODD_ONE_OUT';
+  const isUnscramble = roomState?.currentQuestion?.mode === 'UNSCRAMBLE';
 
   // DISCONNECTED SCREEN: "when the phones are disconnected, there should be a phone screen that says type GAME PIN to reconnect."
   if (isDeliberatelyDisconnected) {
@@ -409,16 +415,30 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
               <input
                 ref={inputRef}
                 type="text"
-                inputMode={isWordCount ? 'numeric' : 'text'}
-                pattern={isWordCount ? '[0-9]*' : undefined}
+                inputMode={isWordCount || isOrder ? 'numeric' : 'text'}
+                pattern={isWordCount || isOrder ? '[0-9]*' : undefined}
                 enterKeyHint="send"
-                autoCapitalize={isWordCount ? 'none' : 'sentences'}
+                autoCapitalize={isWordCount || isOrder ? 'none' : 'sentences'}
                 autoCorrect="off"
                 spellCheck="false"
                 id="mobile-answer-input"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder={isWordCount ? 'Enter count...' : 'Enter answer...'}
+                placeholder={
+                  isWordCount
+                    ? 'Enter count...'
+                    : isTrueFalse
+                    ? 'Type True or False...'
+                    : isOrder
+                    ? 'Type order (e.g. 231)...'
+                    : isAutocomplete
+                    ? 'Type the full word...'
+                    : isOddOneOut
+                    ? 'Type the odd one out...'
+                    : isUnscramble
+                    ? 'Type the corrected word...'
+                    : 'Enter answer...'
+                }
                 autoComplete="off"
                 className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 text-white text-[20px] font-bold placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner"
               />

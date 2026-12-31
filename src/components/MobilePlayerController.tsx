@@ -36,10 +36,18 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   }, [propRoomCode]);
 
   const [typedAnswer, setTypedAnswer] = useState('');
+  const [isInputFocused, setIsInputFocused] = useState(false);
   const [editingDeviceName, setEditingDeviceName] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (mirrorRef.current) {
+      mirrorRef.current.scrollLeft = mirrorRef.current.scrollWidth;
+    }
+  }, [typedAnswer]);
 
   const {
     connected,
@@ -158,15 +166,18 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
     };
   }, [isWinner]);
 
-  const handleSubmitAnswer = (e?: React.FormEvent, customValue?: string) => {
+  const handleSubmitAnswer = (e?: React.SyntheticEvent, customValue?: string) => {
     if (e) e.preventDefault();
     const val = customValue !== undefined ? customValue : typedAnswer;
     if (!val.trim() || (roomState?.state !== 'ACTIVE_ROUND' && roomState?.state !== 'COUNTDOWN') || isSubmitting) return;
 
     setIsSubmitting(true);
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+    setTypedAnswer('');
     const isOrderMode = roomState?.currentQuestion?.mode === 'ORDER';
     submitAnswer(isOrderMode ? val : val.trim());
-    setTypedAnswer('');
     setTimeout(() => {
       setIsSubmitting(false);
     }, 300);
@@ -410,49 +421,89 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
         {/* COUNTDOWN & ACTIVE ROUND - Phone acts as answering controller (Question is exclusively on Big Screen) */}
         {(roomState?.state === 'COUNTDOWN' || roomState?.state === 'ACTIVE_ROUND') && (
           <div className="space-y-4">
-            {/* Answer Typing Form */}
-            <form onSubmit={handleSubmitAnswer} className="space-y-3" id="mobile-answer-form">
-              <input
-                ref={inputRef}
-                type="password"
-                name="round-answer"
-                inputMode={isWordCount || isOrder ? 'numeric' : 'text'}
-                pattern={isWordCount || isOrder ? '[0-9]*' : undefined}
-                enterKeyHint="send"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                id="mobile-answer-input"
-                value={typedAnswer}
-                onChange={(e) => setTypedAnswer(e.target.value)}
-                placeholder={
-                  isWordCount
-                    ? 'Enter count...'
-                    : isTrueFalse
-                    ? 'Type True or False...'
-                    : isOrder
-                    ? 'Type order (e.g. 231)...'
-                    : isAutocomplete
-                    ? 'Type the full word...'
-                    : isOddOneOut
-                    ? 'Type the odd one out...'
-                    : isUnscramble
-                    ? 'Type the corrected word...'
-                    : 'Enter answer...'
-                }
-                autoComplete="new-password"
-                className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 text-white text-[20px] font-bold placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner"
-              />
+            {/* Answer Typing Area (div instead of form to prevent browser Save Password prompts) */}
+            <div className="space-y-3" id="mobile-answer-form">
+              <div
+                onClick={() => inputRef.current?.focus()}
+                className="relative w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 shadow-inner focus-within:ring-2 focus-within:ring-orange-400 cursor-text overflow-hidden"
+              >
+                {/* Visible text mirror (displays real letters instead of password dots) */}
+                <div
+                  ref={mirrorRef}
+                  aria-hidden="true"
+                  className="pointer-events-none flex items-center overflow-x-hidden whitespace-pre text-[20px] font-bold leading-[1.4] min-h-[28px]"
+                >
+                  {typedAnswer ? (
+                    <>
+                      <span className="text-white">{typedAnswer}</span>
+                      {isInputFocused && (
+                        <span className="inline-block w-[2px] h-[22px] bg-orange-400 ml-[1px] shrink-0 animate-pulse" />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {isInputFocused && (
+                        <span className="inline-block w-[2px] h-[22px] bg-orange-400 mr-[1px] shrink-0 animate-pulse" />
+                      )}
+                      <span className="text-neutral-500">
+                        {isWordCount
+                          ? 'Enter count...'
+                          : isTrueFalse
+                          ? 'Type True or False...'
+                          : isOrder
+                          ? 'Type order (e.g. 231)...'
+                          : isAutocomplete
+                          ? 'Type the full word...'
+                          : isOddOneOut
+                          ? 'Type the odd one out...'
+                          : isUnscramble
+                          ? 'Type the corrected word...'
+                          : 'Enter answer...'}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {/* Transparent real password input keeps mobile OS autocomplete/autocorrect/predictions off */}
+                <input
+                  ref={inputRef}
+                  type="password"
+                  inputMode={isWordCount || isOrder ? 'numeric' : 'text'}
+                  pattern={isWordCount || isOrder ? '[0-9]*' : undefined}
+                  enterKeyHint="done"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="off"
+                  data-form-type="other"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  id="mobile-answer-input"
+                  aria-label="Answer"
+                  value={typedAnswer}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                    }
+                  }}
+                  onChange={(e) => setTypedAnswer(e.target.value)}
+                  className="absolute inset-0 w-full h-full px-4 py-3.5 bg-transparent text-transparent caret-transparent selection:bg-transparent focus:outline-none text-[20px] font-bold"
+                />
+              </div>
 
               <button
-                type="submit"
+                type="button"
                 id="submit-answer-button"
+                onClick={() => handleSubmitAnswer()}
                 disabled={!typedAnswer.trim()}
                 className="w-full bg-orange-500 hover:bg-orange-400 active:scale-95 disabled:opacity-30 text-black font-extrabold py-3.5 rounded-2xl shadow-[0_0_30px_rgba(249,115,22,0.4)] transition-all text-[20px] flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider"
               >
                 <Send className="w-5 h-5 fill-black text-black" /> SUBMIT ANSWER
               </button>
-            </form>
+            </div>
 
             {/* Wrong Answer Notice */}
             <AnimatePresence>

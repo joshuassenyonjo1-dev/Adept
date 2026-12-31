@@ -11,7 +11,11 @@ import {
   Loader2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { useGameSocket } from '../hooks/useGameSocket';
+import {
+  useGameSocket,
+  getSavedPlayerSession,
+  clearSavedPlayerSession,
+} from '../hooks/useGameSocket';
 import { getModeInfo } from '../data/allGameModes';
 import { getPlayerRoomCode } from '../utils/roomCode';
 
@@ -22,18 +26,29 @@ interface MobilePlayerControllerProps {
 export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ roomCode: propRoomCode }) => {
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const urlRoom = searchParams?.get('room');
-  const initialRoom = (propRoomCode || urlRoom || getPlayerRoomCode() || 'MAIN').toUpperCase();
+  const [savedSession] = useState(() => getSavedPlayerSession());
+  const canAutoResume = Boolean(
+    savedSession && (!urlRoom || urlRoom.toUpperCase() === savedSession.roomCode)
+  );
+  const initialRoom = (
+    canAutoResume && savedSession
+      ? savedSession.roomCode
+      : propRoomCode || urlRoom || getPlayerRoomCode() || 'MAIN'
+  ).toUpperCase();
+  const initialPin = canAutoResume && savedSession ? savedSession.gamePin : undefined;
 
   const [activeRoomCode, setActiveRoomCode] = useState<string>(initialRoom);
   const [pinInput, setPinInput] = useState<string>('');
   const [pinVerified, setPinVerified] = useState<boolean>(false);
+  const [isAutoResuming, setIsAutoResuming] = useState<boolean>(canAutoResume);
   const [shakeKey, setShakeKey] = useState<number>(0);
+  const isAutoResumingRef = useRef<boolean>(canAutoResume);
 
   useEffect(() => {
-    if (propRoomCode && propRoomCode.toUpperCase() !== activeRoomCode) {
+    if (propRoomCode && propRoomCode.toUpperCase() !== activeRoomCode && !canAutoResume) {
       setActiveRoomCode(propRoomCode.toUpperCase());
     }
-  }, [propRoomCode]);
+  }, [propRoomCode, activeRoomCode, canAutoResume]);
 
   const [typedAnswer, setTypedAnswer] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -154,6 +169,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   } = useGameSocket({
     roomId: activeRoomCode,
     isHost: false,
+    gamePin: initialPin,
   });
 
   useEffect(() => {
@@ -163,13 +179,20 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   useEffect(() => {
     if (connected && roomState && !isDeliberatelyDisconnected) {
       setPinVerified(true);
+      setIsAutoResuming(false);
+      isAutoResumingRef.current = false;
     }
   }, [connected, roomState, isDeliberatelyDisconnected]);
 
-  const handleWrongPin = () => {
+  const handleWrongPin = (shouldShake: boolean) => {
     setPinInput('');
     setPinVerified(false);
-    setShakeKey((prev) => prev + 1);
+    setIsAutoResuming(false);
+    isAutoResumingRef.current = false;
+    clearSavedPlayerSession();
+    if (shouldShake) {
+      setShakeKey((prev) => prev + 1);
+    }
     try {
       sessionStorage.removeItem('player_room_pin_verified');
     } catch (err) {}
@@ -177,10 +200,18 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
 
   useEffect(() => {
     if (isInvalidPin) {
-      handleWrongPin();
+      const wasSilentAutoResume = isAutoResumingRef.current || pinVerified;
+      handleWrongPin(!wasSilentAutoResume);
       clearInvalidPin();
     }
-  }, [isInvalidPin, clearInvalidPin]);
+  }, [isInvalidPin, clearInvalidPin, pinVerified]);
+
+  useEffect(() => {
+    if (isRoomFull) {
+      setIsAutoResuming(false);
+      isAutoResumingRef.current = false;
+    }
+  }, [isRoomFull]);
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -338,6 +369,20 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
               Room is full (30/30 phones connected).
             </p>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // AUTO-RECONNECTING WITH SAVED SESSION (avoids flashing PIN prompt when reopening/refreshing)
+  if (!pinVerified && isAutoResuming) {
+    return (
+      <div className="h-[var(--mobile-vh,100dvh)] w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none overflow-hidden">
+        <div className="flex flex-col items-center space-y-4">
+          <Loader2 className="w-10 h-10 text-orange-500 animate-spin" />
+          <p className="text-[18px] font-bold text-neutral-300 tracking-tight">
+            Reconnecting...
+          </p>
         </div>
       </div>
     );

@@ -51,7 +51,7 @@ const NUMBER_WORD_MAP: [RegExp, string][] = [
  * Clean, normalize, and canonicalize a string for answer checking:
  * 1. Lowercases and removes accents/diacritics
  * 2. Normalizes numbers (e.g. "5,000" -> "5000", "five thousand" -> "5000", "six" -> "6")
- * 3. Removes punctuation
+ * 3. Strips punctuation leniently (commas, periods, hyphens, apostrophes, quotes, etc.)
  * 4. Strips extraneous leading/trailing articles (a, an, the, book of, mount, st)
  * 5. Normalizes whitespace
  */
@@ -63,7 +63,11 @@ export function normalizeAnswer(str: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '') // remove diacritics / accents
     .replace(/&/g, ' and ')           // replace & with and
-    .replace(/(\d),(\d)/g, '$1$2');   // remove commas in numbers (e.g., 5,000 -> 5000)
+    .replace(/(?<=\d),(?=\d)/g, '')   // remove commas in numbers (e.g., 5,000 -> 5000, 1,000,000 -> 1000000)
+    .replace(/['’`"]/g, '')           // remove apostrophes and quotes without splitting words
+    .replace(/[^\w\s]|_/g, ' ')       // treat remaining punctuation (commas, periods, hyphens, etc.) as separators
+    .replace(/\s+/g, ' ')
+    .trim();
 
   // Canonicalize spelled-out number words to digits for unified comparison
   for (const [pattern, replacement] of NUMBER_WORD_MAP) {
@@ -71,17 +75,34 @@ export function normalizeAnswer(str: string): string {
   }
 
   return normalized
-    .replace(/[^\w\s]/gi, '')        // remove punctuation
     .replace(/\b(the|a|an|book of|mount|st)\b/gi, '') // remove common filler prefixes/articles
     .replace(/\s+/g, ' ')            // normalize whitespace
     .trim();
 }
 
+function normalizeExactWithPunctuation(str: string, noSpaces?: boolean): string {
+  const base = str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (noSpaces) {
+    // Strip punctuation (e.g., "2,3,1" or "2-3-1" -> "231") while spaces are rejected separately
+    return base.replace(/[^\w\s]|_/g, '');
+  }
+
+  return base
+    .replace(/(?<=\d),(?=\d)/g, '')
+    .replace(/['’`"]/g, '')
+    .replace(/[^\w\s]|_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
  * Checks if a player's answer matches any of the accepted answers for a question.
- * Enforces zero typo tolerance across all modes and strict answer completion so
- * single words (e.g., "son" for "the prodigal son", or "5000" for "feeding the 5000")
- * do NOT get falsely marked correct.
+ * Enforces zero typo tolerance across all modes while remaining lenient to punctuation
+ * (such as commas, periods, hyphens, apostrophes, and quotes).
  */
 export function checkAnswer(
   userInput: string,
@@ -95,9 +116,11 @@ export function checkAnswer(
   }
 
   if (options?.exact) {
-    const candidate = options.noSpaces ? userInput.toLowerCase() : userInput.trim().toLowerCase();
+    const candidate = normalizeExactWithPunctuation(userInput, options.noSpaces);
     if (!candidate) return false;
-    return acceptedAnswers.some((accepted) => accepted.trim().toLowerCase() === candidate);
+    return acceptedAnswers.some(
+      (accepted) => normalizeExactWithPunctuation(accepted, options.noSpaces) === candidate
+    );
   }
 
   const normInput = normalizeAnswer(userInput);

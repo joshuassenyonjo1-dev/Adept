@@ -312,6 +312,9 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
           ...payload.seenQuestionIds,
         ]);
       }
+      if (!isHost && activeRoom.scores?.[playerId]) {
+        activeRoom.scores[playerId].deviceName = deviceName;
+      }
       clients.set(client, { roomId: effectiveRoomId, playerId, deviceName, isHost });
       syncRoomState(activeRoom);
 
@@ -608,6 +611,9 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
       const info = clients.get(client);
       if (info && newDeviceName) {
         info.deviceName = newDeviceName;
+        if (room.scores?.[info.playerId]) {
+          room.scores[info.playerId].deviceName = newDeviceName;
+        }
         syncRoomState(room);
         broadcastToRoom(cleanRoomId, {
           type: 'ROOM_STATE',
@@ -732,6 +738,11 @@ app.get('/api/realtime/poll', (req, res) => {
   if (session.queue.length > 0 || session.closed) {
     const messages = session.queue.splice(0, session.queue.length);
     return res.json({ messages, closed: session.closed });
+  }
+
+  // If the server expired this HTTP session during a disconnect/sleep, notify client to re-send JOIN_ROOM
+  if (!clients.has(session.client)) {
+    return res.json({ messages: [], closed: false, needsRejoin: true });
   }
 
   // Replace any older waiter on the same clientId

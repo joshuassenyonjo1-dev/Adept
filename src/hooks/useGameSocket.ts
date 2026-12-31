@@ -6,17 +6,70 @@ import { checkAnswer } from '../utils/answerChecker';
 import { sounds } from '../utils/soundEffects';
 import { getSeenQuestionIds, setSeenQuestionIds, addSeenQuestionIds } from '../utils/questionHistoryCookie';
 
+const PLAYER_SESSION_KEY = 'adept_player_session';
+
+export interface SavedPlayerSession {
+  roomCode: string;
+  gamePin: string;
+  savedAt: number;
+}
+
+export function getSavedPlayerSession(): SavedPlayerSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(PLAYER_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.roomCode === 'string' &&
+      parsed.roomCode.trim() &&
+      typeof parsed.gamePin === 'string' &&
+      parsed.gamePin.trim()
+    ) {
+      return {
+        roomCode: parsed.roomCode.trim().toUpperCase(),
+        gamePin: parsed.gamePin.trim().toUpperCase(),
+        savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+      };
+    }
+  } catch (e) {}
+  return null;
+}
+
+export function savePlayerSession(roomCode: string, gamePin: string): void {
+  if (typeof window === 'undefined') return;
+  const cleanRoom = roomCode.trim().toUpperCase();
+  const cleanPin = gamePin.trim().toUpperCase();
+  if (!cleanRoom || !cleanPin) return;
+  try {
+    localStorage.setItem(
+      PLAYER_SESSION_KEY,
+      JSON.stringify({ roomCode: cleanRoom, gamePin: cleanPin, savedAt: Date.now() })
+    );
+  } catch (e) {}
+}
+
+export function clearSavedPlayerSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(PLAYER_SESSION_KEY);
+  } catch (e) {}
+}
+
 /**
  * Auto-detect phone native device name from browser userAgent or stored code.
- * E.g., "iPhone #4812", "Samsung Galaxy #9012", "Android Phone #3104"
+ * Persists across reloads and disconnects so reconnecting phones keep their identity.
  */
 export function getPhoneDeviceName(): string {
   if (typeof window === 'undefined') return 'Smartphone';
 
-  const customName = localStorage.getItem('bt_device_name');
-  if (customName && customName.trim()) {
-    return customName.trim();
-  }
+  try {
+    const customName = localStorage.getItem('bt_device_name');
+    if (customName && customName.trim()) {
+      return customName.trim();
+    }
+  } catch (e) {}
 
   const ua = navigator.userAgent;
   let deviceType = 'Phone';
@@ -28,10 +81,16 @@ export function getPhoneDeviceName(): string {
   else if (/Macintosh/i.test(ua)) deviceType = 'Macbook';
   else if (/Windows/i.test(ua)) deviceType = 'Windows PC';
 
-  let storedId = sessionStorage.getItem('bt_tab_device_code');
-  if (!storedId) {
-    storedId = Math.floor(1000 + Math.random() * 9000).toString();
+  let storedId: string | null = null;
+  try {
+    storedId = localStorage.getItem('bt_device_code') || sessionStorage.getItem('bt_tab_device_code');
+    if (!storedId) {
+      storedId = Math.floor(1000 + Math.random() * 9000).toString();
+    }
+    localStorage.setItem('bt_device_code', storedId);
     sessionStorage.setItem('bt_tab_device_code', storedId);
+  } catch (e) {
+    storedId = storedId || Math.floor(1000 + Math.random() * 9000).toString();
   }
 
   return `${deviceType} #${storedId}`;
@@ -39,10 +98,16 @@ export function getPhoneDeviceName(): string {
 
 export function getTabPlayerId(): string {
   if (typeof window === 'undefined') return 'p-server';
-  let pid = sessionStorage.getItem('bt_tab_player_id');
-  if (!pid) {
-    pid = 'p-' + Math.random().toString(36).substring(2, 9);
+  let pid: string | null = null;
+  try {
+    pid = localStorage.getItem('bt_player_id') || sessionStorage.getItem('bt_tab_player_id');
+    if (!pid) {
+      pid = 'p-' + Math.random().toString(36).substring(2, 9);
+    }
+    localStorage.setItem('bt_player_id', pid);
     sessionStorage.setItem('bt_tab_player_id', pid);
+  } catch (e) {
+    pid = pid || 'p-' + Math.random().toString(36).substring(2, 9);
   }
   return pid;
 }
@@ -62,7 +127,7 @@ export function useGameSocket({
 }: UseGameSocketProps) {
   const [connected, setConnected] = useState<boolean>(false);
   const [roomState, setRoomState] = useState<RoomData | null>(null);
-  const [myPlayerId, setMyPlayerId] = useState<string>(() => getTabPlayerId());
+  const [myPlayerId] = useState<string>(() => getTabPlayerId());
   const [currentDeviceName, setCurrentDeviceName] = useState<string>(
     () => initialDeviceName || getPhoneDeviceName()
   );
@@ -83,19 +148,33 @@ export function useGameSocket({
   const httpAbortRef = useRef<AbortController | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wsFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pongWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triggerConnectRef = useRef<(() => void) | null>(null);
   const isHostRef = useRef<boolean>(isHost);
-  const roomIdRef = useRef<string>(roomId);
-  const gamePinRef = useRef<string | undefined>(gamePin);
+  const roomIdRef = useRef<string>((roomId || 'MAIN').toUpperCase());
+  const gamePinRef = useRef<string | undefined>(gamePin ? gamePin.trim().toUpperCase() : undefined);
   const myPlayerIdRef = useRef<string>(myPlayerId);
   const currentDeviceNameRef = useRef<string>(currentDeviceName);
+  const connectedRef = useRef<boolean>(connected);
   const isDeliberatelyDisconnectedRef = useRef<boolean>(false);
 
   isHostRef.current = isHost;
-  roomIdRef.current = roomId;
-  gamePinRef.current = gamePin;
   myPlayerIdRef.current = myPlayerId;
   currentDeviceNameRef.current = currentDeviceName;
+  connectedRef.current = connected;
   isDeliberatelyDisconnectedRef.current = isDeliberatelyDisconnected;
+
+  useEffect(() => {
+    if (roomId) {
+      roomIdRef.current = roomId.toUpperCase();
+    }
+  }, [roomId]);
+
+  useEffect(() => {
+    if (gamePin && gamePin.trim()) {
+      gamePinRef.current = gamePin.trim().toUpperCase();
+    }
+  }, [gamePin]);
 
   const handleIncomingMessage = useCallback((data: WSMessage) => {
     switch (data.type) {
@@ -103,6 +182,8 @@ export function useGameSocket({
         setIsDeliberatelyDisconnected(true);
         isDeliberatelyDisconnectedRef.current = true;
         setConnected(false);
+        gamePinRef.current = undefined;
+        clearSavedPlayerSession();
         try {
           sessionStorage.removeItem('player_room_pin_verified');
         } catch (e) {}
@@ -123,6 +204,12 @@ export function useGameSocket({
           if (roomData.currentQuestion?.id) {
             addSeenQuestionIds([roomData.currentQuestion.id]);
           }
+        } else if (roomData.gamePin) {
+          const confirmedRoom = (roomData.code || roomIdRef.current || 'MAIN').toUpperCase();
+          const confirmedPin = roomData.gamePin.toUpperCase();
+          roomIdRef.current = confirmedRoom;
+          gamePinRef.current = confirmedPin;
+          savePlayerSession(confirmedRoom, confirmedPin);
         }
 
         if (roomData.countdown !== undefined) {
@@ -168,6 +255,8 @@ export function useGameSocket({
 
       case 'ERROR': {
         if (data.payload?.code === 'INVALID_PIN') {
+          gamePinRef.current = undefined;
+          clearSavedPlayerSession();
           setIsInvalidPin(true);
           setIsRoomFull(false);
           setConnected(false);
@@ -296,6 +385,15 @@ export function useGameSocket({
             if (data?.closed && !isHostRef.current && isDeliberatelyDisconnectedRef.current) {
               break;
             }
+
+            if (data?.needsRejoin) {
+              if (isHostRef.current || gamePinRef.current) {
+                await sendViaHttp(buildJoinMessage());
+                await new Promise((r) => setTimeout(r, 800));
+              } else {
+                await new Promise((r) => setTimeout(r, 1500));
+              }
+            }
           } catch (err: any) {
             if (err?.name === 'AbortError' || !isMounted) break;
             setConnected(false);
@@ -318,6 +416,22 @@ export function useGameSocket({
         return;
       }
 
+      if (socketRef.current) {
+        try {
+          socketRef.current.onclose = null;
+          socketRef.current.onerror = null;
+          socketRef.current.onmessage = null;
+          socketRef.current.onopen = null;
+          if (
+            socketRef.current.readyState === WebSocket.OPEN ||
+            socketRef.current.readyState === WebSocket.CONNECTING
+          ) {
+            socketRef.current.close();
+          }
+        } catch (e) {}
+        socketRef.current = null;
+      }
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${protocol}//${window.location.host}/ws`;
 
@@ -330,7 +444,12 @@ export function useGameSocket({
           clearTimeout(wsFallbackTimerRef.current);
         }
         wsFallbackTimerRef.current = setTimeout(() => {
-          if (isMounted && transportModeRef.current === 'ws' && ws.readyState !== WebSocket.OPEN) {
+          if (
+            isMounted &&
+            transportModeRef.current === 'ws' &&
+            ws.readyState !== WebSocket.OPEN &&
+            (typeof navigator === 'undefined' || navigator.onLine !== false)
+          ) {
             startHttpFallback();
           }
         }, 3500);
@@ -349,6 +468,10 @@ export function useGameSocket({
 
         ws.onmessage = (event) => {
           if (!isMounted) return;
+          if (pongWatchdogRef.current) {
+            clearTimeout(pongWatchdogRef.current);
+            pongWatchdogRef.current = null;
+          }
           try {
             const data: WSMessage = JSON.parse(event.data);
             handleIncomingMessage(data);
@@ -363,6 +486,10 @@ export function useGameSocket({
             clearTimeout(wsFallbackTimerRef.current);
             wsFallbackTimerRef.current = null;
           }
+          if (pongWatchdogRef.current) {
+            clearTimeout(pongWatchdogRef.current);
+            pongWatchdogRef.current = null;
+          }
           setConnected(false);
 
           // Only non-host player clients should permanently stop reconnecting on GAME_RESET / deliberate disconnect
@@ -371,11 +498,19 @@ export function useGameSocket({
             (ev.reason === 'GAME_RESET' || isDeliberatelyDisconnectedRef.current);
 
           if (isPlayerKicked) {
+            gamePinRef.current = undefined;
+            clearSavedPlayerSession();
             setIsDeliberatelyDisconnected(true);
             isDeliberatelyDisconnectedRef.current = true;
             try {
               sessionStorage.removeItem('player_room_pin_verified');
             } catch (e) {}
+            return;
+          }
+
+          // While phone is completely offline, keep waiting for connectivity without burning WebSocket fallback retries
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            reconnectTimeoutRef.current = setTimeout(connectWebSocket, 2000);
             return;
           }
 
@@ -400,15 +535,73 @@ export function useGameSocket({
       }
     };
 
+    const verifyOrReconnect = () => {
+      if (!isMounted || isDeliberatelyDisconnectedRef.current) return;
+      if (!isHostRef.current && !gamePinRef.current) return;
+
+      if (transportModeRef.current === 'http') {
+        void sendViaHttp(buildJoinMessage());
+        return;
+      }
+
+      const ws = socketRef.current;
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = null;
+        }
+        wsFailures = 0;
+        connectWebSocket();
+        return;
+      }
+
+      if (ws.readyState === WebSocket.OPEN) {
+        if (!connectedRef.current) {
+          ws.send(JSON.stringify(buildJoinMessage()));
+        }
+        try {
+          ws.send(JSON.stringify({ type: 'PING' }));
+          if (pongWatchdogRef.current) {
+            clearTimeout(pongWatchdogRef.current);
+          }
+          pongWatchdogRef.current = setTimeout(() => {
+            if (!isMounted || transportModeRef.current !== 'ws') return;
+            wsFailures = 0;
+            connectWebSocket();
+          }, 2500);
+        } catch (e) {
+          wsFailures = 0;
+          connectWebSocket();
+        }
+      }
+    };
+
+    triggerConnectRef.current = verifyOrReconnect;
     transportModeRef.current = 'ws';
     connectWebSocket();
 
-    // Heartbeat ping interval to keep connection alive
+    // Heartbeat ping interval to keep connection alive and detect half-open mobile sockets
     const pingInterval = setInterval(() => {
       if (transportModeRef.current === 'ws' && socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({ type: 'PING' }));
+        try {
+          socketRef.current.send(JSON.stringify({ type: 'PING' }));
+        } catch (e) {}
       }
     }, 15000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        verifyOrReconnect();
+      }
+    };
+
+    const handleOnline = () => {
+      verifyOrReconnect();
+    };
+
+    const handlePageShow = () => {
+      verifyOrReconnect();
+    };
 
     const handlePageHide = () => {
       if (transportModeRef.current === 'http' && typeof navigator !== 'undefined' && navigator.sendBeacon) {
@@ -417,17 +610,28 @@ export function useGameSocket({
         );
       }
     };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isMounted = false;
+      triggerConnectRef.current = null;
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(pingInterval);
       if (wsFallbackTimerRef.current) {
         clearTimeout(wsFallbackTimerRef.current);
       }
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (pongWatchdogRef.current) {
+        clearTimeout(pongWatchdogRef.current);
       }
       if (httpAbortRef.current) {
         httpAbortRef.current.abort();
@@ -521,7 +725,7 @@ export function useGameSocket({
       setLastAnswerStatus(null);
       sendMessage({
         type: 'SUBMIT_ANSWER',
-        roomId: (roomId || 'MAIN').toUpperCase(),
+        roomId: (roomIdRef.current || roomId || 'MAIN').toUpperCase(),
         senderId: myPlayerId,
         payload: {
           playerId: myPlayerId,
@@ -537,11 +741,13 @@ export function useGameSocket({
   const updateDeviceName = useCallback(
     (newDeviceName: string) => {
       setCurrentDeviceName(newDeviceName);
-      localStorage.setItem('bt_device_name', newDeviceName);
+      try {
+        localStorage.setItem('bt_device_name', newDeviceName);
+      } catch (e) {}
 
       sendMessage({
         type: 'UPDATE_DEVICE_NAME',
-        roomId: (roomId || 'MAIN').toUpperCase(),
+        roomId: (roomIdRef.current || roomId || 'MAIN').toUpperCase(),
         senderId: myPlayerId,
         payload: {
           newDeviceName,
@@ -580,6 +786,8 @@ export function useGameSocket({
         socketRef.current.send(JSON.stringify(joinMsg));
       } else if (transportModeRef.current === 'http') {
         void sendViaHttp(joinMsg);
+      } else if (triggerConnectRef.current) {
+        triggerConnectRef.current();
       }
     },
     [sendViaHttp]

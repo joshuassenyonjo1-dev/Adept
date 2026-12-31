@@ -8,6 +8,7 @@ import { AUTOCOMPLETE_QUESTIONS } from './autocompleteQuestions';
 import { ODD_ONE_OUT_SEEDS, buildOddOneOutQuestion } from './oddOneOutQuestions';
 import { UNSCRAMBLE_SEEDS, buildUnscrambleQuestion } from './unscrambleQuestions';
 import { generateWordCountQuestion, BIBLICAL_WORD_PAIRS } from './wordPairs';
+import { canonicalizeQuestionId, sanitizeQuestionIds } from '../utils/questionHistoryCookie';
 
 // Helper to shuffle array
 function shuffle<T>(arr: T[]): T[] {
@@ -137,9 +138,36 @@ export function getModeInfo(mode: GameMode = 'TRIVIA'): ModeInfo {
   return GAME_MODES.find(m => m.id === mode) || GAME_MODES[0];
 }
 
+function pickFromPool<T extends { id: string }>(
+  bank: T[],
+  usedList: string[],
+  usedSet: Set<string>,
+  lastCanonicalId: string
+): { selected: T; updatedUsedQuestionIds: string[] } {
+  const unused = bank.filter(q => !usedSet.has(q.id));
+  if (unused.length > 0) {
+    const selected = unused[Math.floor(Math.random() * unused.length)];
+    return {
+      selected,
+      updatedUsedQuestionIds: sanitizeQuestionIds([...usedList, selected.id]),
+    };
+  }
+
+  // Entire bank has appeared: reset only this bank's IDs to begin a fresh no-repeat cycle
+  const bankIdSet = new Set(bank.map(q => q.id));
+  const otherModeIds = usedList.filter(id => !bankIdSet.has(id));
+  const fallbackPool = bank.filter(q => q.id !== lastCanonicalId);
+  const chosenPool = fallbackPool.length > 0 ? fallbackPool : bank;
+  const selected = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+  return {
+    selected,
+    updatedUsedQuestionIds: sanitizeQuestionIds([...otherModeIds, selected.id]),
+  };
+}
+
 /**
  * Pick the next question based on the selected game mode and parameters.
- * Strictly avoids repeating any question that has already appeared during this session.
+ * Strictly avoids repeating any question that has already appeared in the persisted seen list.
  */
 export function getQuestionForMode(
   mode: GameMode = 'TRIVIA',
@@ -147,7 +175,7 @@ export function getQuestionForMode(
   difficulty: string = 'easy',
   lastQuestionId?: string,
   usedQuestionIds: string[] = []
-): { question: TriviaQuestion; nextIndex: number } {
+): { question: TriviaQuestion; nextIndex: number; updatedUsedQuestionIds: string[] } {
   let effectiveMode = mode;
 
   if (mode === 'MIXED') {
@@ -165,88 +193,53 @@ export function getQuestionForMode(
     effectiveMode = modes[Math.floor(Math.random() * modes.length)];
   }
 
-  const usedSet = new Set<string>(usedQuestionIds || []);
-  if (lastQuestionId) {
-    usedSet.add(lastQuestionId);
+  const cleanUsedList = sanitizeQuestionIds(usedQuestionIds);
+  const lastCanonicalId = lastQuestionId ? canonicalizeQuestionId(lastQuestionId) : '';
+  const usedSet = new Set<string>(cleanUsedList);
+  if (lastCanonicalId) {
+    usedSet.add(lastCanonicalId);
   }
 
   if (effectiveMode === 'EMOJI_GUESS') {
-    // Exclude all questions already used in this session
-    let pool = EMOJI_QUESTIONS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      // If exhausted all emoji questions, fallback to any except the immediate last one
-      pool = EMOJI_QUESTIONS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = EMOJI_QUESTIONS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: { ...selected, mode: 'EMOJI_GUESS' }, nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(EMOJI_QUESTIONS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: { ...selected, mode: 'EMOJI_GUESS' }, nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'FILL_IN_THE_BLANKS') {
-    // Exclude all questions already used in this session
-    let pool = FILL_IN_THE_BLANKS_QUESTIONS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      // If exhausted, fallback to any except immediate last
-      pool = FILL_IN_THE_BLANKS_QUESTIONS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = FILL_IN_THE_BLANKS_QUESTIONS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: { ...selected, mode: 'FILL_IN_THE_BLANKS' }, nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(FILL_IN_THE_BLANKS_QUESTIONS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: { ...selected, mode: 'FILL_IN_THE_BLANKS' }, nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'WORD_COUNT') {
-    const q = generateWordCountQuestion();
-    return { question: q, nextIndex: 0 };
+    const pairEntries = BIBLICAL_WORD_PAIRS.map((_, idx) => ({ id: `wc-${idx}`, idx }));
+    const { selected, updatedUsedQuestionIds } = pickFromPool(pairEntries, cleanUsedList, usedSet, lastCanonicalId);
+    const q = generateWordCountQuestion(selected.idx);
+    return { question: q, nextIndex: selected.idx, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'TRUE_FALSE') {
-    let pool = TRUE_FALSE_QUESTIONS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      pool = TRUE_FALSE_QUESTIONS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = TRUE_FALSE_QUESTIONS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: { ...selected, mode: 'TRUE_FALSE' }, nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(TRUE_FALSE_QUESTIONS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: { ...selected, mode: 'TRUE_FALSE' }, nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'ORDER') {
-    let pool = ORDER_SEQUENCES.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      pool = ORDER_SEQUENCES.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = ORDER_SEQUENCES;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: buildOrderQuestion(selected), nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(ORDER_SEQUENCES, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: buildOrderQuestion(selected), nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'AUTOCOMPLETE') {
-    let pool = AUTOCOMPLETE_QUESTIONS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      pool = AUTOCOMPLETE_QUESTIONS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = AUTOCOMPLETE_QUESTIONS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: { ...selected, mode: 'AUTOCOMPLETE' }, nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(AUTOCOMPLETE_QUESTIONS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: { ...selected, mode: 'AUTOCOMPLETE' }, nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'ODD_ONE_OUT') {
-    let pool = ODD_ONE_OUT_SEEDS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      pool = ODD_ONE_OUT_SEEDS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = ODD_ONE_OUT_SEEDS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: buildOddOneOutQuestion(selected), nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(ODD_ONE_OUT_SEEDS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: buildOddOneOutQuestion(selected), nextIndex: 0, updatedUsedQuestionIds };
   }
 
   if (effectiveMode === 'UNSCRAMBLE') {
-    let pool = UNSCRAMBLE_SEEDS.filter(q => !usedSet.has(q.id));
-    if (pool.length === 0) {
-      pool = UNSCRAMBLE_SEEDS.filter(q => q.id !== lastQuestionId);
-      if (pool.length === 0) pool = UNSCRAMBLE_SEEDS;
-    }
-    const selected = pool[Math.floor(Math.random() * pool.length)];
-    return { question: buildUnscrambleQuestion(selected), nextIndex: 0 };
+    const { selected, updatedUsedQuestionIds } = pickFromPool(UNSCRAMBLE_SEEDS, cleanUsedList, usedSet, lastCanonicalId);
+    return { question: buildUnscrambleQuestion(selected), nextIndex: 0, updatedUsedQuestionIds };
   }
 
   // Default: Classic Trivia
@@ -259,19 +252,12 @@ export function getQuestionForMode(
   }
   if (pool.length === 0) pool = BIBLICAL_QUESTION_BANK;
 
-  // Filter out any question already used in this session
-  let unusedPool = pool.filter(q => !usedSet.has(q.id));
-  if (unusedPool.length === 0) {
-    // If all questions in this category/difficulty were used, reset to pool excluding immediate last
-    unusedPool = pool.filter(q => q.id !== lastQuestionId);
-    if (unusedPool.length === 0) unusedPool = pool;
-  }
-
-  const chosenIdx = Math.floor(Math.random() * unusedPool.length);
-  const selectedQuestion = unusedPool[chosenIdx];
+  const { selected, updatedUsedQuestionIds } = pickFromPool(pool, cleanUsedList, usedSet, lastCanonicalId);
+  const chosenIdx = pool.findIndex(q => q.id === selected.id);
 
   return {
-    question: { ...selectedQuestion, mode: 'TRIVIA' },
-    nextIndex: chosenIdx
+    question: { ...selected, mode: 'TRIVIA' },
+    nextIndex: chosenIdx >= 0 ? chosenIdx : 0,
+    updatedUsedQuestionIds,
   };
 }

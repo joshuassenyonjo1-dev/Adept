@@ -19,6 +19,14 @@ import { WordFlashStage } from './WordFlashStage';
 import { GAME_MODES, getModeInfo } from '../data/allGameModes';
 import { GameMode } from '../types';
 import { getHostRoomCode } from '../utils/roomCode';
+import { CookieConsentBanner } from './CookieConsentBanner';
+import {
+  getCookieConsent,
+  setCookieConsent,
+  setSeenQuestionIds,
+  addSeenQuestionIds,
+  CookieConsentStatus,
+} from '../utils/questionHistoryCookie';
 
 interface BigScreenHostProps {
   roomCode?: string;
@@ -27,6 +35,7 @@ interface BigScreenHostProps {
 export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoomCode }) => {
   const [activeRoomCode, setActiveRoomCode] = useState<string>(() => (propRoomCode || getHostRoomCode() || 'MAIN').toUpperCase());
   const [showGamePin, setShowGamePin] = useState<boolean>(false);
+  const [cookieConsent, setCookieConsentState] = useState<CookieConsentStatus>(() => getCookieConsent());
 
   useEffect(() => {
     if (propRoomCode && propRoomCode.toUpperCase() !== activeRoomCode) {
@@ -141,6 +150,22 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
         setIsReturningHome(false);
       }, 400);
     }
+  };
+
+  const handleAcceptCookies = () => {
+    setCookieConsent('accepted');
+    setCookieConsentState('accepted');
+    if (roomState?.usedQuestionIds && roomState.usedQuestionIds.length > 0) {
+      setSeenQuestionIds(roomState.usedQuestionIds);
+    }
+    if (roomState?.currentQuestion?.id) {
+      addSeenQuestionIds([roomState.currentQuestion.id]);
+    }
+  };
+
+  const handleDeclineCookies = () => {
+    setCookieConsent('declined');
+    setCookieConsentState('declined');
   };
 
   const currentMode: GameMode = roomState?.gameMode || 'TRIVIA';
@@ -881,6 +906,12 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
           </div>
         </div>
       )}
+
+      <CookieConsentBanner
+        visible={cookieConsent === 'unset'}
+        onAccept={handleAcceptCookies}
+        onDecline={handleDeclineCookies}
+      />
     </div>
   );
 };

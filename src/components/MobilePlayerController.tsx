@@ -414,13 +414,14 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
             <form onSubmit={handleSubmitAnswer} className="space-y-3" id="mobile-answer-form">
               <input
                 ref={inputRef}
-                type="text"
+                type="password"
+                name="round-answer"
                 inputMode={isWordCount || isOrder ? 'numeric' : 'text'}
                 pattern={isWordCount || isOrder ? '[0-9]*' : undefined}
                 enterKeyHint="send"
-                autoCapitalize={isWordCount || isOrder ? 'none' : 'sentences'}
+                autoCapitalize="none"
                 autoCorrect="off"
-                spellCheck="false"
+                spellCheck={false}
                 id="mobile-answer-input"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
@@ -439,7 +440,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
                     ? 'Type the corrected word...'
                     : 'Enter answer...'
                 }
-                autoComplete="off"
+                autoComplete="new-password"
                 className="w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 text-white text-[20px] font-bold placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-inner"
               />
 

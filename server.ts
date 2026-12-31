@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import { BIBLICAL_QUESTION_BANK, getFilteredQuestions } from './src/data/biblicalQuestions';
 import { getQuestionForMode } from './src/data/allGameModes';
 import { checkAnswer } from './src/utils/answerChecker';
+import { sanitizeQuestionIds } from './src/utils/questionHistoryCookie';
 import { RoomData, WSMessage, TriviaQuestion, Category, Difficulty, PlayerInfo, GameMode } from './src/types';
 
 const app = express();
@@ -274,6 +275,12 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
       });
 
       const activeRoom = targetRoom || room;
+      if (isHost && Array.isArray(payload?.seenQuestionIds)) {
+        activeRoom.usedQuestionIds = sanitizeQuestionIds([
+          ...(activeRoom.usedQuestionIds || []),
+          ...payload.seenQuestionIds,
+        ]);
+      }
       clients.set(client, { roomId: effectiveRoomId, playerId, deviceName, isHost });
       syncRoomState(activeRoom);
 
@@ -296,8 +303,11 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
 
     case 'HOST_READY': {
       const mode = room.gameMode || 'TRIVIA';
-      const usedList = room.usedQuestionIds || [];
-      const { question, nextIndex } = getQuestionForMode(
+      const usedList = sanitizeQuestionIds([
+        ...(room.usedQuestionIds || []),
+        ...(Array.isArray(payload?.seenQuestionIds) ? payload.seenQuestionIds : []),
+      ]);
+      const { question, nextIndex, updatedUsedQuestionIds } = getQuestionForMode(
         mode,
         room.category || 'ALL',
         room.difficulty || 'easy',
@@ -309,7 +319,7 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
       room.state = 'COUNTDOWN';
       room.currentQuestion = question;
       room.currentQuestionIndex = nextIndex;
-      room.usedQuestionIds = [...usedList, question.id];
+      room.usedQuestionIds = updatedUsedQuestionIds;
       room.winnerNotice = null;
       room.lastResult = null;
       room.countdown = 'READY';
@@ -434,15 +444,18 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
     }
 
     case 'NEXT_ROUND': {
-      const { category, difficulty, useAiQuestions, targetMode } = payload || {};
+      const { category, difficulty, useAiQuestions, targetMode, seenQuestionIds } = payload || {};
       if (targetMode) room.gameMode = targetMode as GameMode;
       if (category) room.category = category as Category;
       if (difficulty) room.difficulty = difficulty as Difficulty;
       if (useAiQuestions !== undefined) room.useAiQuestions = useAiQuestions;
 
       const mode = room.gameMode || 'TRIVIA';
-      const usedList = room.usedQuestionIds || [];
-      const { question, nextIndex } = getQuestionForMode(
+      const usedList = sanitizeQuestionIds([
+        ...(room.usedQuestionIds || []),
+        ...(Array.isArray(seenQuestionIds) ? seenQuestionIds : []),
+      ]);
+      const { question, nextIndex, updatedUsedQuestionIds } = getQuestionForMode(
         mode,
         room.category || 'ALL',
         room.difficulty || 'easy',
@@ -453,7 +466,7 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
       room.state = 'COUNTDOWN';
       room.currentQuestion = question;
       room.currentQuestionIndex = nextIndex;
-      room.usedQuestionIds = [...usedList, question.id];
+      room.usedQuestionIds = updatedUsedQuestionIds;
       room.winnerNotice = null;
       room.lastResult = null;
       room.countdown = 'READY';
@@ -548,7 +561,7 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
       room.lastResult = null;
       room.countdown = null;
       room.scores = {};
-      room.usedQuestionIds = [];
+      room.usedQuestionIds = sanitizeQuestionIds(room.usedQuestionIds || []);
       room.currentSessionId = Date.now().toString();
       syncRoomState(room);
 

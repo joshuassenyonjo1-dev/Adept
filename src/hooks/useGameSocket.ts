@@ -4,6 +4,7 @@ import { BIBLICAL_QUESTION_BANK } from '../data/biblicalQuestions';
 import { getQuestionForMode } from '../data/allGameModes';
 import { checkAnswer } from '../utils/answerChecker';
 import { sounds } from '../utils/soundEffects';
+import { getSeenQuestionIds, setSeenQuestionIds, addSeenQuestionIds } from '../utils/questionHistoryCookie';
 
 /**
  * Auto-detect phone native device name from browser userAgent or stored code.
@@ -113,6 +114,15 @@ export function useGameSocket({
         setConnected(true);
         setIsInvalidPin(false);
 
+        if (isHostRef.current) {
+          if (Array.isArray(roomData.usedQuestionIds) && roomData.usedQuestionIds.length > 0) {
+            setSeenQuestionIds(roomData.usedQuestionIds);
+          }
+          if (roomData.currentQuestion?.id) {
+            addSeenQuestionIds([roomData.currentQuestion.id]);
+          }
+        }
+
         if (roomData.countdown !== undefined) {
           setCountdown(roomData.countdown);
         }
@@ -133,6 +143,14 @@ export function useGameSocket({
         }
         if (room) {
           setRoomState(room);
+          if (isHostRef.current) {
+            if (Array.isArray(room.usedQuestionIds) && room.usedQuestionIds.length > 0) {
+              setSeenQuestionIds(room.usedQuestionIds);
+            }
+            if (question?.id) {
+              addSeenQuestionIds([question.id]);
+            }
+          }
         }
         break;
       }
@@ -216,6 +234,7 @@ export function useGameSocket({
         deviceName: currentDeviceNameRef.current,
         isHost: isHostRef.current,
         gamePin: gamePinRef.current,
+        ...(isHostRef.current ? { seenQuestionIds: getSeenQuestionIds() } : {}),
       },
     });
 
@@ -439,6 +458,7 @@ export function useGameSocket({
       type: 'HOST_READY',
       roomId: (roomId || 'MAIN').toUpperCase(),
       senderId: myPlayerId,
+      payload: isHostRef.current ? { seenQuestionIds: getSeenQuestionIds() } : undefined,
     });
   }, [roomId, myPlayerId, sendMessage]);
 
@@ -455,6 +475,7 @@ export function useGameSocket({
           difficulty,
           useAiQuestions,
           targetMode,
+          ...(isHostRef.current ? { seenQuestionIds: getSeenQuestionIds() } : {}),
         },
       });
     },
@@ -543,6 +564,7 @@ export function useGameSocket({
           deviceName: currentDeviceNameRef.current,
           isHost: isHostRef.current,
           gamePin: gamePinRef.current,
+          ...(isHostRef.current ? { seenQuestionIds: getSeenQuestionIds() } : {}),
         },
       };
 

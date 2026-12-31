@@ -679,10 +679,20 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className="text-red-400 text-center text-[16px] flex items-center justify-center gap-2 font-bold pt-1"
+                  className="text-red-400 text-center flex flex-col items-center justify-center gap-1 pt-1"
                 >
-                  <AlertCircle className="w-5 h-5 shrink-0" />
-                  <span>Incorrect! Try another answer quickly!</span>
+                  <div className="text-[16px] flex items-center justify-center gap-2 font-bold">
+                    <AlertCircle className="w-5 h-5 shrink-0" />
+                    <span>Incorrect! Try another answer quickly!</span>
+                  </div>
+                  {lastAnswerStatus.answerText && (
+                    <p className="text-[15px] text-neutral-400 font-semibold break-all">
+                      You typed:{' '}
+                      <span className="text-white font-bold whitespace-pre-wrap">
+                        {lastAnswerStatus.answerText}
+                      </span>
+                    </p>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>

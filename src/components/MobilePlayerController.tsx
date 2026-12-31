@@ -37,22 +37,110 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
 
   const [typedAnswer, setTypedAnswer] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [selectionRange, setSelectionRange] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
   const [editingDeviceName, setEditingDeviceName] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const caretRef = useRef<HTMLSpanElement>(null);
+  const manualTapLockUntilRef = useRef<number>(0);
+  const pointerDownXRef = useRef<number | null>(null);
+
+  // Sync mobile container height to visualViewport so iOS Safari, Chrome, and Samsung Internet
+  // always push the text box and Submit Answer button cleanly above the on-screen keyboard.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const updateViewportHeight = () => {
+      const vv = window.visualViewport;
+      const height = vv ? Math.floor(vv.height) : window.innerHeight;
+      document.documentElement.style.setProperty('--mobile-vh', `${height}px`);
+      if (vv && vv.offsetTop > 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    updateViewportHeight();
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', updateViewportHeight);
+      vv.addEventListener('scroll', updateViewportHeight);
+    }
+    window.addEventListener('resize', updateViewportHeight);
+
+    return () => {
+      if (vv) {
+        vv.removeEventListener('resize', updateViewportHeight);
+        vv.removeEventListener('scroll', updateViewportHeight);
+      }
+      window.removeEventListener('resize', updateViewportHeight);
+      document.documentElement.style.removeProperty('--mobile-vh');
+    };
+  }, []);
 
   useEffect(() => {
-    if (mirrorRef.current) {
-      mirrorRef.current.scrollLeft = mirrorRef.current.scrollWidth;
+    const mirror = mirrorRef.current;
+    const caret = caretRef.current;
+    if (!mirror) return;
+    if (caret) {
+      const mirrorRect = mirror.getBoundingClientRect();
+      const caretRect = caret.getBoundingClientRect();
+      if (caretRect.right > mirrorRect.right) {
+        mirror.scrollLeft += caretRect.right - mirrorRect.right + 8;
+      } else if (caretRect.left < mirrorRect.left) {
+        mirror.scrollLeft -= mirrorRect.left - caretRect.left + 8;
+      }
+    } else {
+      mirror.scrollLeft = mirror.scrollWidth;
     }
-  }, [typedAnswer]);
+  }, [typedAnswer, selectionRange, isInputFocused]);
+
+  const placeCaretFromClientX = (clientX: number) => {
+    const mirror = mirrorRef.current;
+    const input = inputRef.current;
+    if (!input) return;
+
+    let targetIdx = typedAnswer.length;
+    if (mirror && typedAnswer.length > 0) {
+      const charNodes = mirror.querySelectorAll<HTMLElement>('[data-char-idx]');
+      targetIdx = charNodes.length;
+      for (let i = 0; i < charNodes.length; i++) {
+        const rect = charNodes[i].getBoundingClientRect();
+        const midpoint = rect.left + rect.width / 2;
+        if (clientX < midpoint) {
+          targetIdx = i;
+          break;
+        }
+      }
+    }
+
+    manualTapLockUntilRef.current = Date.now() + 180;
+    setSelectionRange({ start: targetIdx, end: targetIdx });
+    input.focus();
+
+    const applySelection = () => {
+      try {
+        input.setSelectionRange(targetIdx, targetIdx);
+      } catch {}
+    };
+    applySelection();
+    requestAnimationFrame(applySelection);
+    setTimeout(applySelection, 40);
+  };
+
+  const syncSelectionFromInput = (el: HTMLInputElement) => {
+    if (Date.now() < manualTapLockUntilRef.current) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    setSelectionRange({ start, end });
+  };
 
   const {
     connected,
     isDeliberatelyDisconnected,
     isInvalidPin,
+    isRoomFull,
     clearInvalidPin,
     reconnect,
     roomState,
@@ -120,6 +208,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
 
     if (isNewQuestion || isNonTypingState) {
       setTypedAnswer('');
+      setSelectionRange({ start: 0, end: 0 });
       if (inputRef.current) {
         inputRef.current.value = '';
       }
@@ -176,6 +265,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
       inputRef.current.value = '';
     }
     setTypedAnswer('');
+    setSelectionRange({ start: 0, end: 0 });
     const isOrderMode = roomState?.currentQuestion?.mode === 'ORDER';
     submitAnswer(isOrderMode ? val : val.trim());
     setTimeout(() => {
@@ -205,7 +295,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   // DISCONNECTED SCREEN: "when the phones are disconnected, there should be a phone screen that says type GAME PIN to reconnect."
   if (isDeliberatelyDisconnected) {
     return (
-      <div className="h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none">
+      <div className="h-[var(--mobile-vh,100dvh)] w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none overflow-hidden">
         <div className="w-full max-w-sm flex flex-col items-center space-y-5">
           <p className="text-[20px] sm:text-[22px] font-bold text-neutral-300 text-center tracking-tight">
             type GAME PIN to reconnect
@@ -243,6 +333,11 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
               )}
             </motion.div>
           </form>
+          {isRoomFull && (
+            <p className="text-[15px] font-bold text-orange-400 text-center">
+              Room is full (30/30 phones connected).
+            </p>
+          )}
         </div>
       </div>
     );
@@ -251,7 +346,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   // PROMPT AFTER QR SCAN: "Immediately after the QR code is scanned, the phone should bring a prompt for the game pin. Just a text bar (enter game pin). Nothing else, no instruction or anything, just the text bar."
   if (!pinVerified) {
     return (
-      <div className="h-screen w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none">
+      <div className="h-[var(--mobile-vh,100dvh)] w-screen bg-black text-white flex flex-col items-center justify-center p-6 select-none overflow-hidden">
         <form onSubmit={handlePinSubmit} className="w-full max-w-sm" id="pin-prompt-form">
           <motion.div
             key={shakeKey}
@@ -283,6 +378,11 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
               </button>
             )}
           </motion.div>
+          {isRoomFull && (
+            <p className="mt-4 text-[15px] font-bold text-orange-400 text-center">
+              Room is full (30/30 phones connected).
+            </p>
+          )}
         </form>
       </div>
     );
@@ -291,7 +391,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
   // WINNER VIEW (When this phone wins!)
   if (isWinner) {
     return (
-      <div className="h-screen w-screen bg-black text-white flex flex-col items-center justify-between p-6 relative overflow-hidden select-none">
+      <div className="h-[var(--mobile-vh,100dvh)] w-screen bg-black text-white flex flex-col items-center justify-between p-6 relative overflow-hidden select-none">
         {/* Ambient Radial Background Glow */}
         <div className="absolute top-1/2 left-1/2 w-[115vmin] h-[115vmin] rounded-full ambient-glow-winner pointer-events-none" />
 
@@ -343,7 +443,7 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
 
   // STANDARD PHONE CONTROLLER VIEW
   return (
-    <div className="h-screen w-screen bg-black text-white flex flex-col justify-between p-5 select-none overflow-y-auto">
+    <div className="h-[var(--mobile-vh,100dvh)] w-screen bg-black text-white flex flex-col justify-between p-5 select-none overflow-y-auto">
       {/* Top Header */}
       <header className="flex items-center justify-between py-2 border-b border-neutral-900 mb-2 shrink-0">
         <div className="flex items-center gap-2">
@@ -424,26 +524,63 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
             {/* Answer Typing Area (div instead of form to prevent browser Save Password prompts) */}
             <div className="space-y-3" id="mobile-answer-form">
               <div
-                onClick={() => inputRef.current?.focus()}
                 className="relative w-full bg-neutral-900 border-2 border-orange-500 rounded-2xl px-4 py-3.5 shadow-inner focus-within:ring-2 focus-within:ring-orange-400 cursor-text overflow-hidden"
               >
-                {/* Visible text mirror (displays real letters instead of password dots) */}
+                {/* Visible text mirror (displays real letters and responds to mid-word taps) */}
                 <div
                   ref={mirrorRef}
                   aria-hidden="true"
                   className="pointer-events-none flex items-center overflow-x-hidden whitespace-pre text-[20px] font-bold leading-[1.4] min-h-[28px]"
                 >
                   {typedAnswer ? (
-                    <>
-                      <span className="text-white">{typedAnswer}</span>
-                      {isInputFocused && (
-                        <span className="inline-block w-[2px] h-[22px] bg-orange-400 ml-[1px] shrink-0 animate-pulse" />
-                      )}
-                    </>
+                    (() => {
+                      const clampedStart = Math.max(0, Math.min(selectionRange.start, typedAnswer.length));
+                      const clampedEnd = Math.max(clampedStart, Math.min(selectionRange.end, typedAnswer.length));
+                      const hasSelection = clampedEnd > clampedStart;
+                      const chars = Array.from(typedAnswer);
+
+                      return (
+                        <>
+                          {chars.map((char, idx) => {
+                            const isSelected = hasSelection && idx >= clampedStart && idx < clampedEnd;
+                            const showCaretBefore = isInputFocused && !hasSelection && idx === clampedStart;
+                            return (
+                              <React.Fragment key={idx}>
+                                {showCaretBefore && (
+                                  <span
+                                    ref={caretRef}
+                                    className="inline-block w-[2px] h-[22px] bg-orange-400 -mx-[1px] shrink-0 animate-pulse"
+                                  />
+                                )}
+                                <span
+                                  data-char-idx={idx}
+                                  className={
+                                    isSelected
+                                      ? 'text-white bg-orange-500/40 rounded-[2px]'
+                                      : 'text-white'
+                                  }
+                                >
+                                  {char}
+                                </span>
+                              </React.Fragment>
+                            );
+                          })}
+                          {isInputFocused && !hasSelection && clampedStart === chars.length && (
+                            <span
+                              ref={caretRef}
+                              className="inline-block w-[2px] h-[22px] bg-orange-400 ml-[1px] shrink-0 animate-pulse"
+                            />
+                          )}
+                        </>
+                      );
+                    })()
                   ) : (
                     <>
                       {isInputFocused && (
-                        <span className="inline-block w-[2px] h-[22px] bg-orange-400 mr-[1px] shrink-0 animate-pulse" />
+                        <span
+                          ref={caretRef}
+                          className="inline-block w-[2px] h-[22px] bg-orange-400 mr-[1px] shrink-0 animate-pulse"
+                        />
                       )}
                       <span className="text-neutral-500">
                         {isWordCount
@@ -482,14 +619,44 @@ export const MobilePlayerController: React.FC<MobilePlayerControllerProps> = ({ 
                   id="mobile-answer-input"
                   aria-label="Answer"
                   value={typedAnswer}
-                  onFocus={() => setIsInputFocused(true)}
+                  onPointerDown={(e) => {
+                    pointerDownXRef.current = e.clientX;
+                  }}
+                  onPointerUp={(e) => {
+                    if (
+                      pointerDownXRef.current === null ||
+                      Math.abs(e.clientX - pointerDownXRef.current) < 12
+                    ) {
+                      placeCaretFromClientX(e.clientX);
+                    }
+                    pointerDownXRef.current = null;
+                  }}
+                  onClick={(e) => {
+                    if (Date.now() > manualTapLockUntilRef.current) {
+                      placeCaretFromClientX(e.clientX);
+                    }
+                  }}
+                  onFocus={(e) => {
+                    setIsInputFocused(true);
+                    syncSelectionFromInput(e.currentTarget);
+                  }}
                   onBlur={() => setIsInputFocused(false)}
+                  onSelect={(e) => syncSelectionFromInput(e.currentTarget)}
+                  onKeyUp={(e) => syncSelectionFromInput(e.currentTarget)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
+                      e.currentTarget.blur();
                     }
                   }}
-                  onChange={(e) => setTypedAnswer(e.target.value)}
+                  onChange={(e) => {
+                    manualTapLockUntilRef.current = 0;
+                    const nextVal = e.target.value;
+                    const nextStart = e.target.selectionStart ?? nextVal.length;
+                    const nextEnd = e.target.selectionEnd ?? nextStart;
+                    setTypedAnswer(nextVal);
+                    setSelectionRange({ start: nextStart, end: nextEnd });
+                  }}
                   className="absolute inset-0 w-full h-full px-4 py-3.5 bg-transparent text-transparent caret-transparent selection:bg-transparent focus:outline-none text-[20px] font-bold"
                 />
               </div>

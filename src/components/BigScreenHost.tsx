@@ -85,7 +85,7 @@ export const BigScreenHost: React.FC<BigScreenHostProps> = ({ roomCode: propRoom
     : 'https://ai.studio';
 
   const activeCount = roomState?.activePlayerCount || 0;
-  const phoneText = activeCount === 1 ? '1 Phone' : `${activeCount} Phones`;
+  const phoneText = `${activeCount}/30 Phones`;
 
   // Sorted player list for ranking / leaderboard display
   const sortedPlayers = [...(roomState?.players || roomState?.leaderboard || [])].sort((a, b) => {

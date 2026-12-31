@@ -75,6 +75,7 @@ export function useGameSocket({
 
   const [isDeliberatelyDisconnected, setIsDeliberatelyDisconnected] = useState<boolean>(false);
   const [isInvalidPin, setIsInvalidPin] = useState<boolean>(false);
+  const [isRoomFull, setIsRoomFull] = useState<boolean>(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const transportModeRef = useRef<'ws' | 'http'>('ws');
@@ -113,6 +114,7 @@ export function useGameSocket({
         setRoomState(roomData);
         setConnected(true);
         setIsInvalidPin(false);
+        setIsRoomFull(false);
 
         if (isHostRef.current) {
           if (Array.isArray(roomData.usedQuestionIds) && roomData.usedQuestionIds.length > 0) {
@@ -167,6 +169,11 @@ export function useGameSocket({
       case 'ERROR': {
         if (data.payload?.code === 'INVALID_PIN') {
           setIsInvalidPin(true);
+          setIsRoomFull(false);
+          setConnected(false);
+        } else if (data.payload?.code === 'ROOM_FULL') {
+          setIsRoomFull(true);
+          setIsInvalidPin(false);
           setConnected(false);
         }
         break;
@@ -555,6 +562,7 @@ export function useGameSocket({
       setIsDeliberatelyDisconnected(false);
       isDeliberatelyDisconnectedRef.current = false;
       setIsInvalidPin(false);
+      setIsRoomFull(false);
 
       const joinMsg: WSMessage = {
         type: 'JOIN_ROOM',
@@ -581,6 +589,10 @@ export function useGameSocket({
     setIsInvalidPin(false);
   }, []);
 
+  const clearRoomFull = useCallback(() => {
+    setIsRoomFull(false);
+  }, []);
+
   const myPlayerInfo = roomState?.players?.find((p) => p.id === myPlayerId);
   const myScore = myPlayerInfo?.score || 0;
   const myRank = myPlayerInfo?.rank;
@@ -589,7 +601,9 @@ export function useGameSocket({
     connected,
     isDeliberatelyDisconnected,
     isInvalidPin,
+    isRoomFull,
     clearInvalidPin,
+    clearRoomFull,
     reconnect,
     roomState,
     myPlayerId,

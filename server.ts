@@ -20,6 +20,7 @@ const geminiApiKey = process.env.GEMINI_API_KEY;
 const ai = geminiApiKey ? new GoogleGenAI({ apiKey: geminiApiKey }) : null;
 
 // Server In-Memory Room Store (Instant 0-quota Kahoot Engine)
+const MAX_PLAYERS_PER_ROOM = 30;
 const rooms: Record<string, RoomData> = {};
 
 interface RealtimeClient {
@@ -253,6 +254,36 @@ function handleClientMessage(client: RealtimeClient, msg: WSMessage) {
             JSON.stringify({
               type: 'ERROR',
               payload: { code: 'INVALID_PIN', message: 'Wrong Game PIN' },
+              roomId: effectiveRoomId,
+            })
+          );
+          return;
+        }
+      }
+
+      // Enforce maximum connected phones cap (existing reconnecting players with the same playerId are allowed)
+      if (!isHost) {
+        let isAlreadyInRoom = false;
+        clients.forEach((existingInfo, existingClient) => {
+          if (
+            existingInfo.roomId === effectiveRoomId &&
+            !existingInfo.isHost &&
+            existingInfo.playerId === playerId &&
+            existingClient.isOpen()
+          ) {
+            isAlreadyInRoom = true;
+          }
+        });
+
+        if (!isAlreadyInRoom && countActivePlayers(effectiveRoomId) >= MAX_PLAYERS_PER_ROOM) {
+          client.send(
+            JSON.stringify({
+              type: 'ERROR',
+              payload: {
+                code: 'ROOM_FULL',
+                message: `Room is full (maximum ${MAX_PLAYERS_PER_ROOM} phones).`,
+                maxPlayers: MAX_PLAYERS_PER_ROOM,
+              },
               roomId: effectiveRoomId,
             })
           );
